@@ -1,4 +1,4 @@
-import os, sys, json, queue, threading, subprocess, shutil, datetime, base64, uuid
+import os, sys, json, queue, threading, subprocess, shutil, datetime, base64, uuid, webbrowser
 from pathlib import Path
 from runtime_recursos import find_7zip, run_process, spawn_process, open_licenses, self_test
 import tkinter as tk
@@ -9,12 +9,14 @@ try:
 except ImportError:
     Image = ImageTk = ImageOps = None
 
-VERSION = '1.0.0'
+VERSION = '1.1.0'
 OLD_ROOT=Path(os.environ.get('LOCALAPPDATA',str(Path.home())))/'CentralInstalacao'
 ROOT=OLD_ROOT.with_name('CentralInstalacaoVisual')
 ROOT.mkdir(parents=True,exist_ok=True)
 LOGS=ROOT/'logs';LOGS.mkdir(exist_ok=True)
 ICONS=ROOT/'icones';ICONS.mkdir(exist_ok=True)
+BACKUPS=ROOT/'backups'
+MAX_AUTO_BACKUPS=20
 CONFIG=ROOT/'catalogo.json';SETTINGS=ROOT/'preferencias.json'
 TEMA_FILE=ROOT/'tema.json'
 LANG_FILE=ROOT/'idioma.json'
@@ -146,13 +148,82 @@ TRANSLATIONS = {
         'root_label': 'Pasta raiz',
         'empty_title': 'Seu catálogo está vazio',
         'empty_body': 'Adicione instaladores EXE ou MSI e arquivos compactados para começar.\nNada é executado ao adicionar.',
-        'menu_backup': 'Fazer backup do catálogo...',
-        'menu_import': 'Importar catálogo de backup...',
-        'menu_change_root': 'Alterar pasta raiz',
-        'menu_create_shortcuts': 'Criar atalhos do item',
-        'menu_open_catalog': 'Abrir pasta do catálogo visual',
-        'menu_remove': 'Remover item do catálogo',
-        'menu_about': 'Sobre / licenças de terceiros',
+        'menu_catalog': 'Catálogo',
+        'menu_item': 'Item selecionado — {name}',
+        'menu_item_none': 'Item selecionado — nenhum',
+        'menu_help': 'Ajuda',
+        'menu_backup': 'Fazer backup do catálogo…',
+        'menu_import': 'Importar backup do catálogo…',
+        'menu_restore_backup': 'Restaurar último backup automático…',
+        'menu_change_root': 'Alterar pasta raiz…',
+        'menu_open_data': 'Abrir pasta de dados do app',
+        'menu_open_logs': 'Abrir pasta de logs',
+        'menu_create_shortcuts': 'Criar atalhos do item…',
+        'menu_remove': 'Remover do catálogo…',
+        'menu_about': 'Sobre a Central e licenças…',
+        'menu_keyboard_shortcuts': 'Atalhos de teclado',
+        'ctx_select_hint': 'Selecione um programa no catálogo',
+        'ctx_configure': 'Configurar programa…',
+        'ctx_open_item_folder': 'Abrir pasta do item',
+        'ctx_reveal_source': 'Abrir local do arquivo de origem',
+        'ctx_copy_source': 'Copiar caminho de origem',
+        'ctx_create_shortcuts': 'Criar atalhos do item…',
+        'ctx_move_up': 'Mover para cima',
+        'ctx_move_down': 'Mover para baixo',
+        'ctx_remove': 'Remover do catálogo…',
+        'btn_undo_remove': 'Desfazer',
+        'btn_open_folder': 'Abrir pasta',
+        'btn_close': 'Fechar',
+        'msg_backup_saved': 'Backup do catálogo salvo: {name}.',
+        'msg_auto_backup_error_title': 'Backup automático',
+        'msg_auto_backup_error': 'Não foi possível criar o backup automático. A operação foi cancelada para proteger o catálogo.\n{exc}',
+        'msg_restore_backup_title': 'Restaurar backup automático',
+        'msg_restore_backup_none': 'Nenhum backup automático foi encontrado.',
+        'msg_restore_backup_confirm': 'Restaurar o backup automático de {when}?\n\n{path}\n\nO catálogo atual será substituído. Uma cópia do catálogo atual será salva antes.',
+        'msg_restore_backup_error_title': 'Erro ao restaurar backup',
+        'msg_restore_backup_invalid': 'Não foi possível restaurar o backup:\n{exc}',
+        'msg_restore_backup_done': 'Backup automático de {when} restaurado.',
+        'msg_item_removed': '“{name}” foi removido do catálogo.',
+        'msg_item_restored': '“{name}” foi restaurado ao catálogo.',
+        'msg_item_saved': 'Configuração de “{name}” salva.',
+        'msg_moved_up': '“{name}” foi movido para cima.',
+        'msg_moved_down': '“{name}” foi movido para baixo.',
+        'msg_source_copied': 'Caminho de origem copiado para a área de transferência.',
+        'msg_source_opened': 'Local do arquivo de origem aberto.',
+        'msg_source_folder_opened': 'A pasta de origem foi aberta; o arquivo não existe mais.',
+        'msg_source_title': 'Arquivo de origem',
+        'msg_source_missing': 'O arquivo de origem não existe mais:\n{path}',
+        'msg_item_folder_opened': 'Pasta do item aberta.',
+        'msg_root_opened': 'Pasta raiz aberta.',
+        'msg_root_changed': 'Pasta raiz alterada.',
+        'msg_logs_opened': 'Pasta de logs aberta.',
+        'msg_data_opened': 'Pasta de dados do app aberta.',
+        'dlg_backup_save_title': 'Salvar backup do catálogo',
+        'dlg_import_open_title': 'Selecionar arquivo de backup do catálogo',
+        'dlg_choose_root_title': 'Pasta raiz',
+        'filetype_json': 'Arquivo JSON',
+        'help_window_title': 'Atalhos de teclado',
+        'help_intro': 'Use o teclado para agilizar as tarefas mais comuns.',
+        'help_backup': 'Fazer backup do catálogo',
+        'help_import': 'Importar backup do catálogo',
+        'help_logs': 'Abrir pasta de logs',
+        'help_configure': 'Configurar item selecionado',
+        'help_remove': 'Remover item selecionado (com confirmação)',
+        'help_undo': 'Desfazer a última remoção',
+        'help_more': 'Abrir o menu Mais opções',
+        'help_this': 'Abrir esta janela de atalhos',
+        'help_section_mouse': 'Mouse',
+        'help_mouse_context': 'Clique com o botão direito em um cartão para abrir o menu do item.',
+        'help_mouse_double': 'Dê um duplo clique em um cartão para configurar o programa.',
+        'about_window_title': 'Sobre a Central de Instalação',
+        'about_version_label': 'Versão',
+        'about_license_label': 'Licença',
+        'about_ai_note': 'Desenvolvido com o auxílio de inteligência artificial.',
+        'about_repo': 'Repositório no GitHub',
+        'about_issues': 'Relatar problema',
+        'about_copy_diag': 'Copiar diagnóstico',
+        'about_third_party': 'Licenças de terceiros',
+        'about_copied': 'Informações copiadas para a área de transferência.',
         'card_exe': 'EXE',
         'card_msi': 'MSI',
         'card_zip': 'ZIP',
@@ -175,7 +246,7 @@ TRANSLATIONS = {
         'msg_backup_error_title': 'Erro no backup',
         'msg_import_invalid': 'Arquivo inválido ou corrompido:\n{exc}',
         'msg_import_error_title': 'Erro na importação',
-        'msg_import_question': 'Deseja MESCLAR os itens do backup com o seu catálogo atual?\n\nSim = Mesclar (adiciona os novos, mantém os existentes)\nNão = Substituir (apaga o atual e usa apenas os do backup)\nCancelar = Cancelar a importação\n\nAtenção: os caminhos dos arquivos (instaladores, ZIPs) não são transferidos e precisarão ser revisados.',
+        'msg_import_question': 'Deseja MESCLAR os itens do backup com o seu catálogo atual?\n\nSim = Mesclar (adiciona os novos, mantém os existentes)\nNão = Substituir (apaga o atual e usa apenas os do backup)\nCancelar = Cancelar a importação\n\nAtenção: os caminhos dos arquivos são copiados do backup e podem não existir neste computador. Revise os itens importados.',
         'msg_import_title': 'Importar Catálogo',
         'msg_import_merged': 'Importação concluída. {count} novo(s) item(ns) foram adicionados ao catálogo.',
         'msg_import_replaced': 'Catálogo substituído com sucesso.',
@@ -284,13 +355,82 @@ TRANSLATIONS = {
         'root_label': 'Root folder',
         'empty_title': 'Your catalog is empty',
         'empty_body': 'Add EXE or MSI installers and compressed files to get started.\nNothing runs when you add them.',
-        'menu_backup': 'Backup catalog...',
-        'menu_import': 'Import catalog backup...',
-        'menu_change_root': 'Change root folder',
-        'menu_create_shortcuts': 'Create item shortcuts',
-        'menu_open_catalog': 'Open visual catalog folder',
-        'menu_remove': 'Remove item from catalog',
-        'menu_about': 'About / third-party licenses',
+        'menu_catalog': 'Catalog',
+        'menu_item': 'Selected item — {name}',
+        'menu_item_none': 'Selected item — none',
+        'menu_help': 'Help',
+        'menu_backup': 'Back up the catalog…',
+        'menu_import': 'Import catalog backup…',
+        'menu_restore_backup': 'Restore latest automatic backup…',
+        'menu_change_root': 'Change root folder…',
+        'menu_open_data': 'Open app data folder',
+        'menu_open_logs': 'Open logs folder',
+        'menu_create_shortcuts': 'Create item shortcuts…',
+        'menu_remove': 'Remove from catalog…',
+        'menu_about': 'About Installation Center and licenses…',
+        'menu_keyboard_shortcuts': 'Keyboard shortcuts',
+        'ctx_select_hint': 'Select a program in the catalog',
+        'ctx_configure': 'Configure program…',
+        'ctx_open_item_folder': 'Open item folder',
+        'ctx_reveal_source': 'Show source file location',
+        'ctx_copy_source': 'Copy source path',
+        'ctx_create_shortcuts': 'Create item shortcuts…',
+        'ctx_move_up': 'Move up',
+        'ctx_move_down': 'Move down',
+        'ctx_remove': 'Remove from catalog…',
+        'btn_undo_remove': 'Undo',
+        'btn_open_folder': 'Open folder',
+        'btn_close': 'Close',
+        'msg_backup_saved': 'Catalog backup saved: {name}.',
+        'msg_auto_backup_error_title': 'Automatic backup',
+        'msg_auto_backup_error': 'Could not create the automatic backup. The operation was canceled to protect the catalog.\n{exc}',
+        'msg_restore_backup_title': 'Restore automatic backup',
+        'msg_restore_backup_none': 'No automatic backup was found.',
+        'msg_restore_backup_confirm': 'Restore the automatic backup from {when}?\n\n{path}\n\nThe current catalog will be replaced. A copy of the current catalog will be saved first.',
+        'msg_restore_backup_error_title': 'Backup restore error',
+        'msg_restore_backup_invalid': 'Could not restore the backup:\n{exc}',
+        'msg_restore_backup_done': 'Automatic backup from {when} restored.',
+        'msg_item_removed': '“{name}” was removed from the catalog.',
+        'msg_item_restored': '“{name}” was restored to the catalog.',
+        'msg_item_saved': 'Settings for “{name}” saved.',
+        'msg_moved_up': '“{name}” moved up.',
+        'msg_moved_down': '“{name}” moved down.',
+        'msg_source_copied': 'Source path copied to the clipboard.',
+        'msg_source_opened': 'Source file location opened.',
+        'msg_source_folder_opened': 'The source folder was opened; the file no longer exists.',
+        'msg_source_title': 'Source file',
+        'msg_source_missing': 'The source file no longer exists:\n{path}',
+        'msg_item_folder_opened': 'Item folder opened.',
+        'msg_root_opened': 'Root folder opened.',
+        'msg_root_changed': 'Root folder changed.',
+        'msg_logs_opened': 'Logs folder opened.',
+        'msg_data_opened': 'App data folder opened.',
+        'dlg_backup_save_title': 'Save catalog backup',
+        'dlg_import_open_title': 'Select catalog backup file',
+        'dlg_choose_root_title': 'Root folder',
+        'filetype_json': 'JSON file',
+        'help_window_title': 'Keyboard shortcuts',
+        'help_intro': 'Use the keyboard to speed up common tasks.',
+        'help_backup': 'Back up the catalog',
+        'help_import': 'Import catalog backup',
+        'help_logs': 'Open logs folder',
+        'help_configure': 'Configure selected item',
+        'help_remove': 'Remove selected item (with confirmation)',
+        'help_undo': 'Undo the last removal',
+        'help_more': 'Open the More options menu',
+        'help_this': 'Open this shortcuts window',
+        'help_section_mouse': 'Mouse',
+        'help_mouse_context': 'Right-click a card to open the item menu.',
+        'help_mouse_double': 'Double-click a card to configure the program.',
+        'about_window_title': 'About Installation Center',
+        'about_version_label': 'Version',
+        'about_license_label': 'License',
+        'about_ai_note': 'Developed with the assistance of artificial intelligence.',
+        'about_repo': 'GitHub repository',
+        'about_issues': 'Report an issue',
+        'about_copy_diag': 'Copy diagnostics',
+        'about_third_party': 'Third-party licenses',
+        'about_copied': 'Information copied to the clipboard.',
         'card_exe': 'EXE',
         'card_msi': 'MSI',
         'card_zip': 'ZIP',
@@ -313,7 +453,7 @@ TRANSLATIONS = {
         'msg_backup_error_title': 'Backup error',
         'msg_import_invalid': 'Invalid or corrupted file:\n{exc}',
         'msg_import_error_title': 'Import error',
-        'msg_import_question': 'Do you want to MERGE backup items with your current catalog?\n\nYes = Merge (adds new, keeps existing)\nNo = Replace (deletes current, uses only backup)\nCancel = Cancel import\n\nWarning: file paths (installers, ZIPs) are not transferred and will need to be reviewed.',
+        'msg_import_question': 'Do you want to MERGE backup items with your current catalog?\n\nYes = Merge (adds new, keeps existing)\nNo = Replace (deletes current, uses only backup)\nCancel = Cancel import\n\nWarning: file paths are copied from the backup and may not exist on this computer. Review the imported items.',
         'msg_import_title': 'Import Catalog',
         'msg_import_merged': 'Import complete. {count} new item(s) added to catalog.',
         'msg_import_replaced': 'Catalog replaced successfully.',
@@ -447,6 +587,8 @@ class App(tk.Tk):
         self.checks=[]
         self.images={}
         self._log_lines=[]
+        self._last_removed=None
+        self._status_action=None
         self.columns=2
         self.logfile=LOGS/(datetime.datetime.now().strftime('%Y%m%d-%H%M%S-%f')+'.log')
         self.base=configured_root()
@@ -455,6 +597,7 @@ class App(tk.Tk):
         self.load_catalog()
         self.refresh()
         self.protocol('WM_DELETE_WINDOW',self.close)
+        self._bind_shortcuts()
         self.bind('<Configure>',self._queue_layout,add='+')
         self.after(100,self.poll)
         self.after(120,self._fit_readable_window)
@@ -553,6 +696,7 @@ class App(tk.Tk):
             w.destroy()
         self.controls=[];self.checks=[];self.images={}
         self._toolbar_signature=None
+        self._status_action=None
         self.configure(bg=BG)
         self.title(tr('app_title')+' — v'+VERSION)
         self._style_titlebar()
@@ -586,16 +730,18 @@ class App(tk.Tk):
         tools.pack(fill='x',padx=32,pady=(0,10))
         self._toolbar=tools
         actions=[
-            (tr('btn_add'),self.add,'soft'),
-            (tr('btn_configure'),self.edit,'secondary'),
-            (tr('btn_open_item_folder'),self.open_destination,'secondary'),
-            (tr('btn_open_root_folder'),self.open_root,'secondary'),
-            (tr('btn_more_options'),self.more_menu,'secondary'),
+            ('add',tr('btn_add'),self.add,'soft'),
+            ('configure',tr('btn_configure'),self.edit,'secondary'),
+            ('item_folder',tr('btn_open_item_folder'),self.open_destination,'secondary'),
+            ('root_folder',tr('btn_open_root_folder'),self.open_root,'secondary'),
+            ('more',tr('btn_more_options'),self.more_menu,'secondary'),
         ]
-        for text,cmd,kind in actions:
+        self.more_options_btn=None
+        for key,text,cmd,kind in actions:
             b=self.button(tools,text,cmd,kind=kind)
             b.pack(side='left',padx=(0,8))
-            self.controls.append(b)
+            if key=='more':self.more_options_btn=b
+            else:self.controls.append(b)
         self.root_text=tk.StringVar(value=self._root_caption())
         tk.Label(
             self,textvariable=self.root_text,anchor='w',fg=MUTED,bg=BG,
@@ -655,7 +801,7 @@ class App(tk.Tk):
             font=ui.font_tuple(fonts,'ui',10,'bold'),
         ).pack(side='left')
         self.button(
-            loghead,tr('btn_open_logs'),lambda:os.startfile(LOGS),height=32,
+            loghead,tr('btn_open_logs'),self.open_logs_folder,height=32,
         ).pack(side='right')
         logframe=tk.Frame(self,bg=tokens['log_bg'],highlightthickness=1,highlightbackground=BORDER,bd=0)
         logframe.pack(fill='x',padx=32)
@@ -684,11 +830,22 @@ class App(tk.Tk):
         self.log.update_idletasks()
         sync_log_scroll(*self.log.yview())
 
+        statusbar=tk.Frame(self,bg=BG)
+        self._statusbar=statusbar
+        statusbar.columnconfigure(0,weight=1)
         self.info=tk.StringVar(value=tr('status_ready'))
         tk.Label(
-            self,textvariable=self.info,bg=BG,fg=MUTED,anchor='w',
+            statusbar,textvariable=self.info,bg=BG,fg=MUTED,anchor='w',
             font=ui.font_tuple(fonts,'ui',9),
-        ).pack(fill='x',padx=32,pady=(8,14))
+        ).grid(row=0,column=0,sticky='w')
+        self.status_action_btn=self.button(statusbar,tr('btn_open_folder'),self._invoke_status_action,kind='soft',height=30)
+        self.status_action_btn.grid(row=0,column=1,padx=(12,0),sticky='e')
+        self.status_action_btn.grid_remove()
+        self.undo_btn=self.button(statusbar,tr('btn_undo_remove'),self.undo_remove,kind='soft',height=30)
+        self.undo_btn.grid(row=0,column=2,padx=(8,0),sticky='e')
+        self.undo_btn.grid_remove()
+        self._refresh_status_buttons()
+        statusbar.pack(fill='x',padx=32,pady=(8,14))
         self._reserve_footer(area,selection,progressrow,loghead,logframe)
         self.after(180,self._layout_toolbar)
         self.refresh()
@@ -761,10 +918,10 @@ class App(tk.Tk):
                 except (ValueError,TypeError,tk.TclError):pass
             self._scale_widget_spacing(widget)
     def _reserve_footer(self,area,selection,progressrow,loghead,logframe):
-        info_label=next((w for w in self.pack_slaves() if isinstance(w,tk.Label) and str(w.cget('textvariable'))==str(self.info)),None)
-        if info_label is None:return
-        for widget in (area,selection,self.run,progressrow,loghead,logframe,info_label):widget.pack_forget()
-        info_label.pack(side='bottom',fill='x',padx=32,pady=(6,12))
+        statusbar=getattr(self,'_statusbar',None)
+        if statusbar is None:return
+        for widget in (area,selection,self.run,progressrow,loghead,logframe,statusbar):widget.pack_forget()
+        statusbar.pack(side='bottom',fill='x',padx=32,pady=(6,12))
         logframe.pack(side='bottom',fill='x',padx=32)
         loghead.pack(side='bottom',fill='x',padx=32,pady=(4,6))
         progressrow.pack(side='bottom',fill='x',padx=32,pady=(8,6))
@@ -936,6 +1093,13 @@ class App(tk.Tk):
             gear=tk.Button(frame,text='⚙',command=lambda k=n:self.edit_index(k),font=('Segoe UI Symbol',13),bg=tokens['card'],fg=tokens['muted'],activebackground=tokens['hover'],activeforeground=TEXT,disabledforeground=tokens['faint'],relief='flat',bd=0,highlightthickness=0,cursor='hand2',state='disabled' if self.busy else 'normal',width=2);gear.grid(row=0,column=3,rowspan=2,padx=(8,0),sticky='ne')
             for w in (frame,pic,name,desc,state):
                 w.bind('<Button-1>',lambda e,k=n:self.focus_item(k));w.bind('<Double-1>',lambda e,k=n:self.edit_index(k))
+            def on_context(event,k=n):
+                if self.busy:return 'break'
+                self.focus_item(k)
+                self.item_context_menu(k,event.x_root,event.y_root)
+                return 'break'
+            for w in (frame,pic,name,desc,state,check,gear):
+                w.bind('<Button-3>',on_context,add='+')
         selected=sum(bool(i.get('selected')) for i in self.items)
         self.count.set(tr('selection_info',sel=selected,total=len(self.items)))
         self.allvar.set(bool(self.items) and selected==len(self.items))
@@ -981,124 +1145,364 @@ class App(tk.Tk):
             self.active=len(self.items)-1
         self.save();self.refresh()
 
-    def backup_catalog(self):
-        if self.busy: return
-        default_name = f"catalogo-central-backup-{datetime.datetime.now().strftime('%Y%m%d-%H%M%S')}.json"
-        path = filedialog.asksaveasfilename(
-            title="Salvar backup do catálogo",
-            initialfile=default_name,
-            defaultextension=".json",
-            filetypes=[("Arquivo JSON", "*.json")]
+    def _new_menu(self,parent=None):
+        """Menu nativo com as cores fixas do tema ativo."""
+        t=THEME
+        return tk.Menu(
+            parent or self,tearoff=False,bd=0,activeborderwidth=0,relief='flat',
+            bg=t['menu_bg'],fg=t['menu_fg'],activebackground=t['menu_active_bg'],
+            activeforeground=t['menu_active_fg'],disabledforeground=t['faint'],
+            selectcolor=t['menu_active_bg'],font=ui.font_tuple(self.fonts,'ui',10),
         )
-        if not path:
-            return
+
+    def _short_name(self,text,limit=44):
+        text=str(text or '')
+        return text if len(text)<=limit else text[:max(1,limit-1)]+'…'
+
+    def _current_item(self):
+        if self.active is None or not 0<=self.active<len(self.items):return None
+        return self.items[self.active]
+
+    # ---------- atalhos de teclado ----------
+    def _bind_shortcuts(self):
+        """Atalhos ficam na janela principal e não interferem em diálogos/campos."""
+        self.bind('<Control-b>',lambda e:self._shortcut(e,self.backup_catalog))
+        self.bind('<Control-i>',lambda e:self._shortcut(e,self.import_catalog))
+        self.bind('<Control-l>',lambda e:self._shortcut(e,self.open_logs_folder))
+        self.bind('<Control-e>',lambda e:self._shortcut(e,self.edit))
+        self.bind('<Control-z>',lambda e:self._shortcut(e,self.undo_remove))
+        self.bind('<Delete>',lambda e:self._shortcut(e,self._remove_selected_silent))
+        self.bind('<F1>',lambda e:self._shortcut(e,self.open_help))
+        self.bind('<Alt-m>',lambda e:self._shortcut(e,self.more_menu_from_keyboard))
+
+    def _shortcut(self,event,action):
+        if not self._shortcut_context_ok():return None
+        action()
+        return 'break'
+
+    def _shortcut_context_ok(self):
         try:
-            shutil.copy2(CONFIG, path)
-            messagebox.showinfo(tr('msg_backup_title'), tr('msg_backup_ok', path=path))
+            focus=self.focus_get()
+            if focus is None:return True
+            if focus.winfo_toplevel() is not self:return False
+            if isinstance(focus,(tk.Entry,tk.Text,tk.Spinbox,ttk.Entry,ttk.Combobox)):return False
+            return True
+        except (tk.TclError,KeyError,AttributeError):
+            return False
+
+    def more_menu_from_keyboard(self):
+        self.more_menu(anchor='button')
+
+    def _remove_selected_silent(self):
+        if self.busy or self._current_item() is None:return
+        self.remove()
+
+    # ---------- barra de status e feedback ----------
+    def _invoke_status_action(self):
+        if self.busy or not self._status_action:return
+        callback=self._status_action[1]
+        if callable(callback):callback()
+
+    def _refresh_status_buttons(self):
+        undo=getattr(self,'undo_btn',None);action=getattr(self,'status_action_btn',None)
+        if undo is not None and undo.winfo_exists():
+            if self._last_removed:
+                undo.configure(state='disabled' if self.busy else 'normal');undo.grid()
+            else:undo.grid_remove()
+        if action is not None and action.winfo_exists():
+            if self._status_action:
+                text,_callback=self._status_action
+                action.configure(text=text,state='disabled' if self.busy else 'normal');action.grid()
+            else:action.grid_remove()
+
+    def _set_status(self,message,action_text=None,action_command=None):
+        self.info.set(message)
+        self._status_action=(action_text,action_command) if action_text and callable(action_command) else None
+        self._refresh_status_buttons()
+
+    def _clear_undo(self):
+        self._last_removed=None
+        self._refresh_status_buttons()
+
+    def _clear_status_action(self):
+        self._status_action=None
+        self._refresh_status_buttons()
+
+    def _copy_to_clipboard(self,text):
+        self.clipboard_clear();self.clipboard_append(str(text));self.update_idletasks()
+
+    def _open_folder(self,folder):
+        try:
+            target=Path(folder);target.mkdir(parents=True,exist_ok=True);os.startfile(target)
+            return True
+        except OSError as exc:
+            messagebox.showerror(tr('msg_dest_title'),str(exc));return False
+
+    def open_logs_folder(self):
+        try:
+            LOGS.mkdir(parents=True,exist_ok=True);os.startfile(LOGS)
+            self._set_status(tr('msg_logs_opened'))
+        except OSError as exc:messagebox.showerror(tr('log_title'),str(exc))
+
+    def open_data_folder(self):
+        try:
+            ROOT.mkdir(parents=True,exist_ok=True);os.startfile(ROOT)
+            self._set_status(tr('msg_data_opened'))
+        except OSError as exc:messagebox.showerror(tr('msg_dest_title'),str(exc))
+
+    # ---------- backups automáticos, restauração e desfazer ----------
+    def _create_auto_backup(self,reason):
+        stamp=datetime.datetime.now().strftime('%Y%m%d-%H%M%S-%f')
+        try:
+            BACKUPS.mkdir(parents=True,exist_ok=True)
+            target=BACKUPS/f'catalogo-{stamp}-{reason}.json'
+            write_json(target,self.items)
+            files=sorted(BACKUPS.glob('catalogo-*.json'),key=lambda p:p.stat().st_mtime,reverse=True)
+            for old in files[MAX_AUTO_BACKUPS:]:
+                try:old.unlink()
+                except OSError:pass
+            return target
+        except (OSError,TypeError,ValueError) as exc:
+            messagebox.showerror(tr('msg_auto_backup_error_title'),tr('msg_auto_backup_error',exc=str(exc)))
+            return None
+
+    def _latest_auto_backup(self):
+        try:
+            files=[p for p in BACKUPS.glob('catalogo-*.json') if p.is_file()]
+            return max(files,key=lambda p:p.stat().st_mtime) if files else None
+        except OSError:return None
+
+    def _backup_time(self,path):
+        try:return datetime.datetime.fromtimestamp(path.stat().st_mtime).strftime('%d/%m/%Y %H:%M:%S')
+        except OSError:return '—'
+
+    def restore_latest_backup(self):
+        if self.busy:return
+        latest=self._latest_auto_backup()
+        if latest is None:
+            messagebox.showinfo(tr('msg_restore_backup_title'),tr('msg_restore_backup_none'));return
+        when=self._backup_time(latest)
+        if not messagebox.askyesno(tr('msg_restore_backup_title'),tr('msg_restore_backup_confirm',when=when,path=str(latest))):return
+        try:
+            data=json.loads(latest.read_text(encoding='utf-8'))
+            if not isinstance(data,list) or not all(isinstance(i,dict) and all(k in i for k in ('name','source','action')) for i in data):raise ValueError('Catálogo inválido.')
         except Exception as exc:
-            messagebox.showerror(tr('msg_backup_error_title'), tr('msg_backup_error', exc=str(exc)))
+            messagebox.showerror(tr('msg_restore_backup_error_title'),tr('msg_restore_backup_invalid',exc=str(exc)));return
+        if self._create_auto_backup('antes-restauracao') is None:return
+        self.items=data;self.active=None
+        self._clear_undo();self.save();self.refresh()
+        self._set_status(tr('msg_restore_backup_done',when=when))
+
+    def undo_remove(self):
+        if self.busy or not self._last_removed:return False
+        index,item=self._last_removed
+        if not isinstance(item,dict):
+            self._last_removed=None;self._refresh_status_buttons();return False
+        try:index=max(0,min(int(index),len(self.items)))
+        except (TypeError,ValueError):index=len(self.items)
+        self.items.insert(index,item)
+        self._last_removed=None
+        self.active=index
+        self.save();self.refresh()
+        self._set_status(tr('msg_item_restored',name=self._short_name(item.get('name',''))))
+        return True
+
+    # ---------- ações de menu e contexto ----------
+    def backup_catalog(self):
+        if self.busy:return
+        default_name=f"catalogo-central-backup-{datetime.datetime.now().strftime('%Y%m%d-%H%M%S')}.json"
+        path=filedialog.asksaveasfilename(
+            title=tr('dlg_backup_save_title'),initialfile=default_name,defaultextension='.json',
+            filetypes=[(tr('filetype_json'),'*.json')],
+        )
+        if not path:return
+        target=Path(path)
+        try:write_json(target,self.items)
+        except Exception as exc:
+            messagebox.showerror(tr('msg_backup_error_title'),tr('msg_backup_error',exc=str(exc)));return
+        folder=target.parent
+        self._set_status(tr('msg_backup_saved',name=target.name),action_text=tr('btn_open_folder'),action_command=lambda p=folder:self._open_folder(p))
 
     def import_catalog(self):
-        if self.busy: return
-        path = filedialog.askopenfilename(
-            title="Selecionar arquivo de backup do catálogo",
-            filetypes=[("Arquivo JSON", "*.json")]
-        )
-        if not path:
-            return
-        try:
-            with open(path, 'r', encoding='utf-8') as f:
-                new_items = json.load(f)
-            if not isinstance(new_items, list):
-                raise ValueError("O arquivo não contém uma lista de programas válida.")
-        except Exception as exc:
-            messagebox.showerror(tr('msg_import_error_title'), tr('msg_import_invalid', exc=str(exc)))
-            return
-
-        try:
-            shutil.copy2(CONFIG, CONFIG.with_suffix('.bak'))
-        except Exception:
-            pass
-
-        response = messagebox.askyesnocancel(
-            tr('msg_import_title'),
-            tr('msg_import_question')
-        )
-
-        if response is None:
-            return
-
-        if response:
-            current_names = {item['source'] for item in self.items}
-            added_count = 0
-            for item in new_items:
-                if isinstance(item, dict) and item.get('source') not in current_names:
-                    self.items.append(item)
-                    added_count += 1
-            messagebox.showinfo(tr('msg_import_title'), tr('msg_import_merged', count=added_count))
-        else:
-            if messagebox.askyesno(tr('msg_import_confirm_title'), tr('msg_import_confirm')):
-                self.items = new_items
-                messagebox.showinfo(tr('msg_import_title'), tr('msg_import_replaced'))
-
-        self.save()
-        self.active = None
-        self.refresh()
-
-    def more_menu(self):
         if self.busy:return
-        m=tk.Menu(self,tearoff=False,bg=PANEL,fg=TEXT,activebackground=BLUE,activeforeground='white')
-        for text,cmd in [
-            (tr('menu_backup'), self.backup_catalog),
-            (tr('menu_import'), self.import_catalog),
-            ('---', None),
-            (tr('menu_change_root'), self.choose_root),
-            (tr('menu_create_shortcuts'), self.shortcuts),
-            (tr('menu_open_catalog'), lambda:os.startfile(ROOT)),
-            (tr('menu_remove'), self.remove),
-            (tr('menu_about'), open_licenses)
-        ]:
-            if text == '---':
-                m.add_separator()
-            else:
-                m.add_command(label=text, command=cmd)
-        try:m.tk_popup(self.winfo_pointerx(), self.winfo_pointery())
+        path=filedialog.askopenfilename(title=tr('dlg_import_open_title'),filetypes=[(tr('filetype_json'),'*.json')])
+        if not path:return
+        try:
+            with open(path,'r',encoding='utf-8') as f:new_items=json.load(f)
+            if not isinstance(new_items,list):raise ValueError('O arquivo não contém uma lista de programas válida.')
+        except Exception as exc:
+            messagebox.showerror(tr('msg_import_error_title'),tr('msg_import_invalid',exc=str(exc)));return
+        response=messagebox.askyesnocancel(tr('msg_import_title'),tr('msg_import_question'))
+        if response is None:return
+        if not response and not messagebox.askyesno(tr('msg_import_confirm_title'),tr('msg_import_confirm')):return
+        if self._create_auto_backup('antes-importar') is None:return
+        try:shutil.copy2(CONFIG,CONFIG.with_suffix('.bak'))
+        except Exception:pass
+        self._clear_undo()
+        if response:
+            current_sources={item.get('source') for item in self.items if isinstance(item,dict)}
+            added_count=0
+            for item in new_items:
+                if isinstance(item,dict) and item.get('source') not in current_sources:
+                    self.items.append(item);current_sources.add(item.get('source'));added_count+=1
+            message=tr('msg_import_merged',count=added_count)
+        else:
+            self.items=new_items;message=tr('msg_import_replaced')
+        self.save();self.active=None;self.refresh();self._set_status(message)
+
+    def _build_more_menu(self):
+        t=THEME
+        m=self._new_menu()
+        catalog=self._new_menu(m)
+        item_menu=self._new_menu(m)
+        help_menu=self._new_menu(m)
+        item_node=self._current_item()
+        label=tr('menu_item',name=self._short_name(item_node.get('name',''),34)) if item_node is not None else tr('menu_item_none')
+        idle=not self.busy
+        catalog.add_command(label=tr('menu_backup'),accelerator='Ctrl+B',command=self.backup_catalog,state='normal' if idle else 'disabled')
+        catalog.add_command(label=tr('menu_import'),accelerator='Ctrl+I',command=self.import_catalog,state='normal' if idle else 'disabled')
+        latest=self._latest_auto_backup()
+        catalog.add_command(label=tr('menu_restore_backup'),command=self.restore_latest_backup,state='normal' if idle and latest is not None else 'disabled')
+        catalog.add_separator()
+        catalog.add_command(label=tr('menu_change_root'),command=self.choose_root,state='normal' if idle else 'disabled')
+        catalog.add_command(label=tr('menu_open_data'),command=self.open_data_folder)
+        catalog.add_command(label=tr('menu_open_logs'),accelerator='Ctrl+L',command=self.open_logs_folder)
+        m.add_cascade(label=tr('menu_catalog'),menu=catalog)
+        if item_node is not None and idle:
+            item_menu.add_command(label=tr('ctx_configure'),accelerator='Ctrl+E',command=self.edit)
+            item_menu.add_command(label=tr('ctx_open_item_folder'),command=self.open_destination)
+            item_menu.add_command(label=tr('menu_create_shortcuts'),command=self.shortcuts,state='normal' if (item_node.get('desktop') or item_node.get('startmenu')) else 'disabled')
+            item_menu.add_separator()
+            item_menu.add_command(label=tr('menu_remove'),accelerator='Delete',command=self.remove,foreground=t['error'],activeforeground=t['error'])
+            m.add_cascade(label=label,menu=item_menu)
+        else:
+            placeholder=tr('ctx_select_hint') if item_node is None else tr('status_processing')
+            item_menu.add_command(label=placeholder,state='disabled')
+            m.add_cascade(label=label,menu=item_menu,state='disabled')
+        help_menu.add_command(label=tr('menu_keyboard_shortcuts'),accelerator='F1',command=self.open_help)
+        help_menu.add_separator()
+        help_menu.add_command(label=tr('menu_about'),command=self.open_about)
+        m.add_cascade(label=tr('menu_help'),menu=help_menu)
+        m._submenus=(catalog,item_menu,help_menu)
+        return m
+
+    def more_menu(self,anchor=None):
+        if not self.winfo_exists():return
+        m=self._build_more_menu()
+        if anchor=='button' and getattr(self,'more_options_btn',None) is not None and self.more_options_btn.winfo_exists():
+            b=self.more_options_btn;x=b.winfo_rootx();y=b.winfo_rooty()+b.winfo_height()+2
+        else:
+            x=self.winfo_pointerx();y=self.winfo_pointery()
+        try:m.tk_popup(x,y)
         finally:m.grab_release()
+
+    def _build_item_context_menu(self,index):
+        t=THEME;m=self._new_menu()
+        if index is None or not 0<=index<len(self.items):return m
+        item=self.items[index]
+        m.add_command(label=tr('ctx_configure'),accelerator='Ctrl+E',command=self.edit)
+        m.add_command(label=tr('ctx_open_item_folder'),command=self.open_destination)
+        m.add_command(label=tr('ctx_reveal_source'),command=self.reveal_source)
+        m.add_command(label=tr('ctx_copy_source'),command=lambda i=index:self.copy_source_path(i))
+        m.add_command(label=tr('ctx_create_shortcuts'),command=self.shortcuts,state='normal' if (item.get('desktop') or item.get('startmenu')) else 'disabled')
+        m.add_separator()
+        m.add_command(label=tr('ctx_move_up'),command=lambda:self.move_item(-1),state='normal' if index>0 else 'disabled')
+        m.add_command(label=tr('ctx_move_down'),command=lambda:self.move_item(1),state='normal' if index<len(self.items)-1 else 'disabled')
+        m.add_separator()
+        m.add_command(label=tr('ctx_remove'),accelerator='Delete',command=self.remove,foreground=t['error'],activeforeground=t['error'])
+        return m
+
+    def item_context_menu(self,index,x_root,y_root):
+        if self.busy or index is None or not 0<=index<len(self.items):return
+        m=self._build_item_context_menu(index)
+        try:m.tk_popup(x_root,y_root)
+        finally:m.grab_release()
+
+    def move_item(self,delta):
+        if self.busy:return
+        item=self._current_item()
+        if item is None:return
+        old=self.active;new=old+delta
+        if new<0 or new>=len(self.items):return
+        self.items[old],self.items[new]=self.items[new],self.items[old]
+        self.active=new
+        self._clear_undo()
+        self.save();self.refresh()
+        self._set_status(tr('msg_moved_up' if delta<0 else 'msg_moved_down',name=self._short_name(item.get('name',''))))
+
+    def copy_source_path(self,index=None):
+        if index is None:index=self.active
+        if index is None or not 0<=index<len(self.items):return
+        self._copy_to_clipboard(self.items[index].get('source',''))
+        self._set_status(tr('msg_source_copied'))
+
+    def reveal_source(self):
+        item=self._current_item()
+        if item is None:return
+        source=str(item.get('source','')).strip()
+        if not source:return
+        path=Path(source)
+        try:
+            if path.is_file():
+                subprocess.Popen(['explorer.exe','/select,',str(path)])
+                self._set_status(tr('msg_source_opened'))
+            elif path.parent.is_dir():
+                os.startfile(path.parent)
+                self._set_status(tr('msg_source_folder_opened'))
+            else:
+                messagebox.showinfo(tr('msg_source_title'),tr('msg_source_missing',path=str(path)))
+        except OSError as exc:messagebox.showerror(tr('msg_source_title'),str(exc))
+
     def remove(self):
         if self.busy:return
-        i=self.selected()
-        if i is not None and messagebox.askyesno(tr('msg_remove_title'),tr('msg_remove_confirm',name=i["name"])):
-            self.items.pop(self.active);self.active=None;self.save();self.refresh()
+        item=self._current_item()
+        if item is None:return
+        if not messagebox.askyesno(tr('msg_remove_title'),tr('msg_remove_confirm',name=item['name'])):return
+        if self._create_auto_backup('antes-remover') is None:return
+        index=self.active
+        removed=self.items.pop(index)
+        self.active=None
+        self._last_removed=(index,removed)
+        self.save();self.refresh()
+        self._set_status(tr('msg_item_removed',name=self._short_name(removed.get('name',''))))
+
     def open_destination(self):
-        i=self.selected()
-        if i is None:return
-        p=Path(i.get('dest',''))
-        if not p.is_dir():return messagebox.showinfo(tr('msg_dest_title'),tr('msg_dest_not_exists'))
-        try:os.startfile(p)
+        item=self._current_item()
+        if item is None:return
+        raw=str(item.get('dest','')).strip()
+        if not raw or not Path(raw).is_dir():return messagebox.showinfo(tr('msg_dest_title'),tr('msg_dest_not_exists'))
+        try:os.startfile(Path(raw));self._set_status(tr('msg_item_folder_opened'))
         except OSError as exc:messagebox.showerror(tr('msg_dest_title'),str(exc))
+
     def open_root(self):
-        try:self.base.mkdir(parents=True,exist_ok=True);os.startfile(self.base)
+        try:
+            self.base.mkdir(parents=True,exist_ok=True);os.startfile(self.base)
+            self._set_status(tr('msg_root_opened'))
         except OSError as exc:messagebox.showerror(tr('msg_root_title'),str(exc))
+
     def shortcuts(self):
         if self.busy:return
-        i=self.selected()
-        if i is None:return
-        if not(i.get('desktop') or i.get('startmenu')):return messagebox.showinfo(tr('msg_shortcuts_title'),tr('msg_shortcuts_config'))
-        if not messagebox.askyesno(tr('msg_shortcuts_title'),tr('msg_shortcuts_confirm',name=i['name'])):return
-        try:create_shortcuts(i);messagebox.showinfo(tr('msg_shortcuts_title'),tr('msg_shortcuts_ok'))
+        item=self._current_item()
+        if item is None:return
+        if not(item.get('desktop') or item.get('startmenu')):return messagebox.showinfo(tr('msg_shortcuts_title'),tr('msg_shortcuts_config'))
+        if not messagebox.askyesno(tr('msg_shortcuts_title'),tr('msg_shortcuts_confirm',name=item['name'])):return
+        try:create_shortcuts(item);messagebox.showinfo(tr('msg_shortcuts_title'),tr('msg_shortcuts_ok'))
         except Exception as exc:messagebox.showerror(tr('msg_shortcuts_title'),str(exc))
+
     def choose_root(self):
         if self.busy:return
         answer=messagebox.askyesnocancel(tr('msg_root_title'),tr('msg_root_question',path=str(Path.home()/'ProgramasExtraidos'),current=str(self.base)))
         if answer is None:return
         if answer:newbase=Path.home()/'ProgramasExtraidos';settings={'mode':'default'}
         else:
-            folder=filedialog.askdirectory(title='Pasta raiz',initialdir=str(self.base if self.base.is_dir() else Path.home()))
+            folder=filedialog.askdirectory(title=tr('dlg_choose_root_title'),initialdir=str(self.base if self.base.is_dir() else Path.home()))
             if not folder:return
             newbase=Path(folder).resolve();settings={'mode':'custom','path':str(newbase)}
+        if self._create_auto_backup('antes-pasta-raiz') is None:return
         oldbase=self.base.resolve()
         try:newbase.mkdir(parents=True,exist_ok=True);write_json(SETTINGS,settings)
         except OSError as exc:return messagebox.showerror(tr('msg_root_title'),str(exc))
+        self._clear_undo()
         self.base=newbase;self.root_text.set(self._root_caption());affected=[]
         if oldbase!=newbase.resolve():
             for i in self.items:
@@ -1109,6 +1513,112 @@ class App(tk.Tk):
         if affected and messagebox.askyesno(tr('msg_update_dest_title'),tr('msg_update_dest_question',count=len(affected))):
             for i,rel in affected:i['dest']=str(newbase/rel)
             self.save();self.refresh()
+        self._set_status(tr('msg_root_changed'))
+
+    # ---------- ajuda, sobre e diagnóstico ----------
+    def _open_url(self,url):
+        try:webbrowser.open(url)
+        except Exception as exc:messagebox.showerror(tr('about_window_title'),str(exc))
+
+    def _center_dialog(self,window,min_width=560):
+        window.update_idletasks()
+        width=max(min_width,window.winfo_reqwidth()+16)
+        height=window.winfo_reqheight()+8
+        x=self.winfo_rootx()+max(0,(self.winfo_width()-width)//2)
+        y=self.winfo_rooty()+max(0,(self.winfo_height()-height)//3)
+        window.geometry(f'{width}x{height}+{x}+{y}')
+
+    def open_help(self):
+        fonts=self.fonts;tokens=THEME
+        w=tk.Toplevel(self);w.title(tr('help_window_title'));w.configure(bg=BG);w.resizable(False,False);w.transient(self);w.grab_set();self._style_dialog(w)
+        w.bind('<Escape>',lambda e:w.destroy())
+        wrap=tk.Frame(w,bg=BG);wrap.pack(fill='both',expand=True,padx=26,pady=22)
+        tk.Label(wrap,text=tr('help_window_title'),bg=BG,fg=TEXT,font=ui.font_tuple(fonts,'display',19,'bold')).pack(anchor='w')
+        tk.Label(wrap,text=tr('help_intro'),bg=BG,fg=MUTED,font=ui.font_tuple(fonts,'ui',10)).pack(anchor='w',pady=(4,14))
+        grid=tk.Frame(wrap,bg=BG);grid.pack(fill='x')
+        grid.columnconfigure(1,weight=1)
+        shortcuts=[('Ctrl+B','help_backup'),('Ctrl+I','help_import'),('Ctrl+L','help_logs'),('Ctrl+E','help_configure'),('Delete','help_remove'),('Ctrl+Z','help_undo'),('Alt+M','help_more'),('F1','help_this')]
+        for row,(keys,key) in enumerate(shortcuts):
+            tk.Label(grid,text=keys,bg=tokens['accent_soft'],fg=tokens['on_accent_soft'],font=ui.font_tuple(fonts,'mono',9,'bold'),padx=10,pady=4).grid(row=row,column=0,sticky='w',pady=4,padx=(0,16))
+            tk.Label(grid,text=tr(key),bg=BG,fg=TEXT,font=ui.font_tuple(fonts,'ui',10),anchor='w',justify='left',wraplength=390).grid(row=row,column=1,sticky='w',pady=4)
+        tk.Label(wrap,text=tr('help_section_mouse'),bg=BG,fg=BLUE,font=ui.font_tuple(fonts,'ui',9,'bold')).pack(anchor='w',pady=(14,4))
+        tk.Label(wrap,text='•  '+tr('help_mouse_context'),bg=BG,fg=MUTED,font=ui.font_tuple(fonts,'ui',10),anchor='w',justify='left',wraplength=520).pack(anchor='w',pady=2)
+        tk.Label(wrap,text='•  '+tr('help_mouse_double'),bg=BG,fg=MUTED,font=ui.font_tuple(fonts,'ui',10),anchor='w',justify='left',wraplength=520).pack(anchor='w',pady=2)
+        footer=tk.Frame(wrap,bg=BG);footer.pack(fill='x',pady=(18,0))
+        self.button(footer,tr('btn_close'),w.destroy,primary=True,height=36).pack(side='right')
+        self._center_dialog(w,min_width=560)
+
+    def open_about(self):
+        fonts=self.fonts;tokens=THEME
+        w=tk.Toplevel(self);w.title(tr('about_window_title'));w.configure(bg=BG);w.resizable(False,False);w.transient(self);w.grab_set();self._style_dialog(w)
+        w.bind('<Escape>',lambda e:w.destroy())
+        wrap=tk.Frame(w,bg=BG);wrap.pack(fill='both',expand=True,padx=26,pady=22)
+        head=tk.Frame(wrap,bg=BG);head.pack(fill='x')
+        ui.create_brand_mark(head,tokens,size=54,bg=BG).pack(side='left',padx=(0,14))
+        ht=tk.Frame(head,bg=BG);ht.pack(side='left',fill='x',expand=True)
+        title_row=tk.Frame(ht,bg=BG);title_row.pack(anchor='w')
+        tk.Label(title_row,text=tr('header_title'),bg=BG,fg=TEXT,font=ui.font_tuple(fonts,'display',18,'bold')).pack(side='left')
+        tk.Label(title_row,text='v'+VERSION,bg=tokens['accent_soft'],fg=tokens['on_accent_soft'],font=ui.font_tuple(fonts,'ui',9,'bold'),padx=8,pady=2).pack(side='left',padx=(10,0),pady=(2,0))
+        tk.Label(ht,text=tr('header_subtitle'),bg=BG,fg=MUTED,font=ui.font_tuple(fonts,'ui',10),justify='left',anchor='w',wraplength=450).pack(anchor='w',pady=(3,0))
+        card=tk.Frame(wrap,bg=tokens['surface'],highlightthickness=1,highlightbackground=BORDER)
+        card.pack(fill='x',pady=(16,12));card.columnconfigure(1,weight=1)
+        rows=[(tr('about_version_label'),'v'+VERSION),(tr('about_license_label'),'MIT  ·  © 2026 Miguel156')]
+        for row,(label,value) in enumerate(rows):
+            tk.Label(card,text=label,bg=tokens['surface'],fg=MUTED,font=ui.font_tuple(fonts,'ui',10)).grid(row=row,column=0,sticky='w',padx=(14,22),pady=(11,4))
+            tk.Label(card,text=value,bg=tokens['surface'],fg=TEXT,font=ui.font_tuple(fonts,'ui',10,'bold')).grid(row=row,column=1,sticky='w',padx=(0,14),pady=(11,4))
+        tk.Label(card,text=tr('about_ai_note'),bg=tokens['surface'],fg=MUTED,font=ui.font_tuple(fonts,'ui',9),justify='left',anchor='w',wraplength=480).grid(row=len(rows),column=0,columnspan=2,sticky='w',padx=14,pady=(6,11))
+        links=tk.Frame(wrap,bg=BG);links.pack(fill='x',pady=(0,10))
+        repo_url='https://github.com/Miguel156/Automate-Installation-Center'
+        self.button(links,tr('about_repo'),lambda:self._open_url(repo_url),height=34).pack(side='left',padx=(0,8))
+        self.button(links,tr('about_issues'),lambda:self._open_url(repo_url+'/issues'),height=34).pack(side='left')
+        feedback=tk.StringVar(value='')
+        tk.Label(wrap,textvariable=feedback,bg=BG,fg=MUTED,font=ui.font_tuple(fonts,'ui',9),anchor='w').pack(fill='x',pady=(0,6))
+        footer=tk.Frame(wrap,bg=BG);footer.pack(fill='x')
+        def copy_diag():
+            self._copy_diagnostics();feedback.set(tr('about_copied'))
+        self.button(footer,tr('about_copy_diag'),copy_diag,height=34).pack(side='left')
+        self.button(footer,tr('about_third_party'),open_licenses,height=34).pack(side='left',padx=(8,0))
+        self.button(footer,tr('btn_close'),w.destroy,primary=True,height=36).pack(side='right')
+        self._center_dialog(w,min_width=620)
+
+    def _diagnostics_text(self):
+        try:
+            import platform
+            windows=platform.platform()
+        except Exception:windows='unknown'
+        try:
+            import PIL
+            pillow=getattr(PIL,'__version__','unknown')
+        except Exception:pillow='unavailable'
+        engine='unknown'
+        manifest_path=Path(getattr(sys,'_MEIPASS',Path(__file__).resolve().parent))/'build_manifest.json'
+        try:
+            manifest=json.loads(manifest_path.read_text(encoding='utf-8'))
+            engine=str(manifest.get('engine','unknown'))
+        except Exception:
+            try:engine='7-Zip disponível' if Path(find7z()).is_file() else '7-Zip não encontrado'
+            except Exception:engine='7-Zip não encontrado'
+        try:backup_count=len(list(BACKUPS.glob('catalogo-*.json')))
+        except OSError:backup_count=0
+        selected=sum(1 for i in self.items if i.get('selected'))
+        lines=[
+            f'Central de Instalação v{VERSION} — diagnóstico',
+            f'Theme: {THEME_NAME} | Language: {CURRENT_LANG}',
+            f'OS: {windows}',
+            f'Python: {sys.version.split()[0]} | frozen: {bool(getattr(sys,"frozen",False))} | Tk: {self.tk.call("info","patchlevel")}',
+            f'Pillow: {pillow}',
+            f'7-Zip: {engine}',
+            f'Catalog: {len(self.items)} item(s), {selected} selected',
+            f'Automatic backups: {backup_count}',
+        ]
+        return '\n'.join(lines)
+
+    def _copy_diagnostics(self):
+        text=self._diagnostics_text()
+        self._copy_to_clipboard(text)
+        return text
+
+
     def edit_index(self,n):
         if self.busy:return
         self.focus_item(n)
@@ -1192,7 +1702,9 @@ class App(tk.Tk):
                         owned=ICONS/(uuid.uuid4().hex+'.png');normalized.save(owned)
                     data['icon']=str(owned)
                 data['password']=password.get();item.update(data,silent=silent.get(),desktop=desktop.get(),startmenu=startmenu.get(),status=tr('status_ready_short'))
-                self.save();self.refresh();w.destroy()
+                self.save();self.refresh()
+                self._set_status(tr('msg_item_saved',name=self._short_name(data['name'])))
+                w.destroy()
             except Exception as exc:messagebox.showerror(tr('msg_edit_title_error'),str(exc),parent=w)
         footer=tk.Frame(w,bg=BG);footer.pack(side='bottom',fill='x',padx=24,pady=(10,18))
         self.button(footer,tr('btn_cancel'),w.destroy).pack(side='left');self.button(footer,tr('btn_save'),accept,primary=True,height=38).pack(side='right')
@@ -1206,7 +1718,10 @@ class App(tk.Tk):
         self.busy=True;self.stop.clear();self.progress['maximum']=len(jobs);self.progress['value']=0
         self.progress_count.set(tr('progress_count',done=0,total=len(jobs)))
         for b in self.controls+[self.run,self.allcheck]:b.configure(state='disabled')
-        self.cancel.configure(state='normal');self.refresh();threading.Thread(target=self.worker,args=(jobs,),daemon=True).start()
+        self.cancel.configure(state='normal')
+        self._status_action=None
+        self._refresh_status_buttons()
+        self.refresh();threading.Thread(target=self.worker,args=(jobs,),daemon=True).start()
     def emit(self,text):self.events.put(('log',text))
     def _fit_readable_window(self):
         self.update_idletasks()
@@ -1352,7 +1867,8 @@ class App(tk.Tk):
                 elif e[0]=='done':
                     self.busy=False;self.save()
                     for b in self.controls+[self.run,self.allcheck]:b.configure(state='normal')
-                    self.cancel.configure(state='disabled');self.refresh();self.info.set(tr('queue_finished'))
+                    self.cancel.configure(state='disabled');self._refresh_status_buttons()
+                    self.refresh();self.info.set(tr('queue_finished'))
         except queue.Empty:pass
         self.after(100,self.poll)
     def close(self):

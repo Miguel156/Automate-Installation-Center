@@ -26,13 +26,56 @@ class AppContractTest(unittest.TestCase):
         cls.translations = constant_assignment(cls.source, "TRANSLATIONS")
 
     def test_version_is_correct(self):
-        self.assertEqual(constant_assignment(self.source, "VERSION"), "1.0.0")
+        self.assertEqual(constant_assignment(self.source, "VERSION"), "1.1.0")
         self.assertNotIn("0.9.0", self.source)
 
     def test_build_uses_the_same_version(self):
         import compilar
 
-        self.assertEqual(compilar.app_version(), "1.0.0")
+        self.assertEqual(compilar.app_version(), "1.1.0")
+
+    def test_version_110_features_are_present(self):
+        self.assertEqual(constant_assignment(self.source, "MAX_AUTO_BACKUPS"), 20)
+        for snippet in (
+            "def _build_more_menu",
+            "def _build_item_context_menu",
+            "def _create_auto_backup",
+            "def restore_latest_backup",
+            "def undo_remove",
+            "def open_help",
+            "def open_about",
+            "def _diagnostics_text",
+            "<Control-b>",
+            "<Control-i>",
+            "<Control-l>",
+            "<Control-e>",
+            "<Control-z>",
+            "<Delete>",
+            "<F1>",
+            "<Alt-m>",
+        ):
+            self.assertIn(snippet, self.source)
+        for key in (
+            "menu_catalog",
+            "menu_item",
+            "menu_restore_backup",
+            "menu_open_logs",
+            "menu_create_shortcuts",
+            "menu_remove",
+            "ctx_configure",
+            "ctx_reveal_source",
+            "ctx_copy_source",
+            "ctx_move_up",
+            "ctx_move_down",
+            "help_window_title",
+            "about_window_title",
+            "btn_undo_remove",
+            "btn_open_folder",
+            "msg_backup_saved",
+            "msg_source_copied",
+        ):
+            self.assertIn(key, self.translations["pt"])
+            self.assertIn(key, self.translations["en"])
 
     def test_translations_are_complete(self):
         pt = set(self.translations["pt"])

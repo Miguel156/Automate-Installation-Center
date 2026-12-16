@@ -6,7 +6,7 @@
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-0B6B66?style=flat-square&logo=python&logoColor=white)](#development)
 [![Tests](https://github.com/Miguel156/Automate-Installation-Center/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/Miguel156/Automate-Installation-Center/actions/workflows/tests.yml)
 
-**Install, extract and organize your Windows programs in one place — now with fixed Light and Dark themes built to last.**
+**Install, extract and organize your Windows programs in one place — with fixed Light and Dark themes, context-aware menus, keyboard shortcuts and automatic backups.**
 
 [Português (Brasil)](README.md) | **English**
 
@@ -16,7 +16,7 @@
 
 | | |
 | --- | --- |
-| **Version** | 1.0.0 |
+| **Version** | 1.1.0 |
 | **Platform** | Windows 10 and 11 (x64) |
 | **Interface** | Python + Tkinter |
 | **Themes** | Light and Dark, with fixed palettes |
@@ -33,9 +33,48 @@
 - **Installer profiles** — recognizes known files (7-Zip, WinRAR, VLC, Chrome and others) and suggests the right arguments. You confirm before applying.
 - **Queue and progress** — processes items one at a time, with progress, stop-after-current-item and live logging.
 - **Portable shortcuts** — creates desktop and Start menu shortcuts for extracted programs.
-- **Portable catalog** — JSON backup and import, with merge or replace; optional custom icon per item.
+- **Portable catalog with automatic backups** — manual backup and JSON import with merge or replace, plus an optional custom icon per item. Before removing, importing, changing the root or restoring, the app keeps up to 20 rotating automatic backups.
+- **Context-aware More options menu** — groups Catalog, Selected item (with the program name) and Help; actions that do not apply are disabled when nothing is selected or while the queue is running, and Remove is highlighted as a danger action.
+- **Card context menu** — right-click to configure, open the item folder, show the source file location, copy the source path, create shortcuts, move up/down and remove.
+- **Keyboard shortcuts, Help and About** — `F1` lists the shortcuts; the About dialog shows version, license, repository, issues, third-party licenses and copyable diagnostics without passwords or personal paths.
+- **Undo removal and status-bar feedback** — `Ctrl+Z` or the Undo button puts the item back in its original position; each action confirms the result in the status bar and can offer shortcuts such as Open folder.
 - **Two fixed themes and a bilingual interface** — Light and Dark sharing one visual identity, in English and Portuguese.
 - **No surprises when adding** — nothing runs just by adding a file. Starting the queue always asks for confirmation.
+
+## What's new in version 1.1.0
+
+### Context-aware More options
+
+The **More options** button now opens three groups:
+
+- **Catalog** — back up the catalog, import a backup, restore the latest automatic backup, change the root folder and open the app data and logs folders.
+- **Selected item — program name** — configure the program, open the item folder, create shortcuts and remove the item. With nothing selected, the group is disabled with the hint “Select a program in the catalog”. While the queue is running, only safe actions remain available, such as opening folders and Help.
+- **Help** — keyboard shortcuts and About Installation Center and licenses.
+
+### Card context menu
+
+**Right-click** a card to open: Configure program…, Open item folder, Show source file location, Copy source path, Create item shortcuts…, Move up, Move down and Remove from catalog…. Move entries are disabled at the list boundaries, Create shortcuts is disabled when the item has no shortcuts configured, and Remove is shown in red. Double-clicking a card still opens its configuration.
+
+### Keyboard shortcuts
+
+| Shortcut | Action |
+| --- | --- |
+| `Ctrl+B` | Back up the catalog |
+| `Ctrl+I` | Import catalog backup |
+| `Ctrl+L` | Open logs folder |
+| `Ctrl+E` | Configure selected item |
+| `Delete` | Remove selected item (with confirmation) |
+| `Ctrl+Z` | Undo the last removal |
+| `Alt+M` | Open the More options menu |
+| `F1` | Open the shortcuts window |
+
+Shortcuts are ignored while focus is in a text field or in a dialog.
+
+### Automatic backups, restore and undo
+
+Before removing, importing, changing the root folder or restoring a backup, the app automatically saves the catalog under `%LOCALAPPDATA%\CentralInstalacaoVisual\backups`. The folder keeps at most **20 automatic backups**; the oldest ones are discarded. Use **More options → Catalog → Restore latest automatic backup…** to return to the most recent backup. The current catalog is copied before being replaced, and the backup date is shown in the confirmation.
+
+After removing an item, use **Undo** in the status bar or `Ctrl+Z` to put it back in its original position. Undo applies to the last removal and is cleared by another structural action (moving, importing, changing the root or restoring). Removing from the catalog does not delete the source installer or the extracted folder.
 
 ## Themes
 
@@ -50,14 +89,16 @@ Text color pairs are checked for **WCAG AA** contrast (at least 4.5:1) in [`test
 
 ## Usage
 
-1. Download `CentralInstalacao.exe` from the [Releases](https://github.com/Miguel156/Automate-Installation-Center/releases/latest) page or the `CentralInstalacao-1.0.0-onefile.zip` bundle.
+1. Download `CentralInstalacao.exe` from the [Releases](https://github.com/Miguel156/Automate-Installation-Center/releases/latest) page or the `CentralInstalacao-1.1.0-onefile.zip` bundle.
 2. Run `CentralInstalacao.exe`. Python, Pillow and 7-Zip are not required.
 3. Click **＋ Add** and choose installers (`.exe`, `.msi`) or compressed files.
 4. Adjust each item as needed: arguments, extraction folder, password, shortcuts and icon.
 5. Select the programs you want and click **Install Selected**. Confirm the run.
 6. Follow the queue, log and result of each item. To stop safely, use **Stop after current item**.
 
-Your data lives in `%LOCALAPPDATA%\CentralInstalacaoVisual` — catalog, preferences, theme, language, icons and logs. The application does not upload this data to the internet.
+> Tip: right-click a card for the item menu, use **More options** for catalog actions, and press `F1` to see the shortcuts. The status bar confirms each action and can offer **Open folder** or **Undo**.
+
+Your data lives in `%LOCALAPPDATA%\CentralInstalacaoVisual` — catalog, preferences, theme, language, icons, logs and automatic backups. The application does not upload this data to the internet.
 
 ## Requirements
 
@@ -89,7 +130,7 @@ pip install -r requirements-build.txt
 python compilar.py --mode onefile
 ```
 
-The executable is written to `dist\onefile\CentralInstalacao.exe` and the bundle `CentralInstalacao-1.0.0-onefile.zip` is created at the project root. The build also produces `dist\onefile\Licencas`, `THIRD_PARTY_NOTICES.txt` and `build_manifest.json`. For a diagnostic console build, run `python compilar.py --mode onedir --console`.
+The executable is written to `dist\onefile\CentralInstalacao.exe` and the bundle `CentralInstalacao-1.1.0-onefile.zip` is created at the project root. The build also produces `dist\onefile\Licencas`, `THIRD_PARTY_NOTICES.txt` and `build_manifest.json`. For a diagnostic console build, run `python compilar.py --mode onedir --console`.
 
 The version shown in the window title, header badge and build manifest comes from `VERSION` in [`central_instalacao_visual.py`](central_instalacao_visual.py). The generated executable accepts `CentralInstalacao.exe --self-test` to validate profiles, the 7-Zip engine and password-protected extraction.
 
@@ -111,6 +152,7 @@ The version shown in the window title, header badge and build manifest comes fro
 ## Security and limitations
 
 - Archive passwords are stored in **plain text** in the local catalog. Do not use critical passwords.
+- Automatic backups keep a local copy of the catalog, including any plain-text passwords; protect the user folder. When reporting a problem, use **About → Copy diagnostics**: the text includes no passwords or personal paths.
 - The app runs installers you select. It **is not an antivirus** and does not verify file safety. Only use files from trusted sources.
 - A recognized profile does not guarantee that a future installer version accepts the same arguments. Check the log and each result.
 - Review items imported from a backup: the saved paths may not exist on this computer.

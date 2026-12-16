@@ -6,7 +6,7 @@
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-0B6B66?style=flat-square&logo=python&logoColor=white)](#desenvolvimento)
 [![Testes](https://github.com/Miguel156/Automate-Installation-Center/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/Miguel156/Automate-Installation-Center/actions/workflows/tests.yml)
 
-**Instale, extraia e organize seus programas no Windows em um só lugar — agora com temas Claro e Escuro fixos, feitos para durar.**
+**Instale, extraia e organize seus programas no Windows em um só lugar — com temas Claro e Escuro fixos, menu por contexto, atalhos de teclado e backups automáticos.**
 
 **Português (Brasil)** | [English](README.en.md)
 
@@ -18,7 +18,7 @@
 
 | | |
 | --- | --- |
-| **Versão** | 1.0.0 |
+| **Versão** | 1.1.0 |
 | **Plataforma** | Windows 10 e 11 (x64) |
 | **Interface** | Python + Tkinter |
 | **Temas** | Claro e Escuro, com paletas fixas |
@@ -35,9 +35,48 @@ A **Central de Instalação** reúne instaladores EXE/MSI, arquivos compactados 
 - **Perfis de instalador** — reconhece arquivos conhecidos (7-Zip, WinRAR, VLC, Chrome e outros) e sugere os argumentos corretos. Você confirma antes de aplicar.
 - **Fila e acompanhamento** — processa os itens em sequência, com progresso, parada após o item atual e registro em tempo real.
 - **Atalhos para portáteis** — cria atalhos na área de trabalho e na lista do menu Iniciar para programas extraídos.
-- **Catálogo portátil** — backup e importação em JSON, com opção de mesclar ou substituir; aceita ícone personalizado por item.
+- **Catálogo portátil com backups automáticos** — backup manual e importação em JSON, com opção de mesclar ou substituir e ícone personalizado por item. Antes de remover, importar, alterar a pasta raiz ou restaurar, o app guarda até 20 backups automáticos rotativos.
+- **Menu Mais opções por contexto** — grupos Catálogo, Item selecionado (com o nome do programa) e Ajuda; as ações incompatíveis ficam desabilitadas quando não há seleção ou durante a fila, e Remover aparece destacado como ação de perigo.
+- **Menu de contexto nos cartões** — botão direito para configurar, abrir a pasta do item, abrir o local do arquivo de origem, copiar o caminho de origem, criar atalhos, mover para cima/baixo e remover.
+- **Atalhos de teclado, Ajuda e Sobre** — `F1` mostra os atalhos; o diálogo Sobre traz versão, licença, repositório, issues, licenças de terceiros e diagnóstico copiável sem senhas nem caminhos pessoais.
+- **Desfazer remoção e feedback na barra de status** — `Ctrl+Z` ou o botão Desfazer recoloca o item na posição original; cada ação confirma o resultado na barra de status e pode oferecer atalhos como Abrir pasta.
 - **Dois temas fixos e interface bilíngue** — temas Claro e Escuro com a mesma identidade visual, em Português e Inglês.
 - **Sem surpresas ao adicionar** — nada é executado apenas ao cadastrar um arquivo. A execução da fila sempre pede confirmação.
+
+## Novidades da versão 1.1.0
+
+### Mais opções organizado por contexto
+
+O botão **Mais opções** agora abre três grupos:
+
+- **Catálogo** — fazer backup, importar backup, restaurar o último backup automático, alterar a pasta raiz e abrir as pastas de dados do app e de logs.
+- **Item selecionado — nome do programa** — configurar programa, abrir a pasta do item, criar atalhos e remover. Sem seleção, o grupo fica desabilitado com a dica “Selecione um programa no catálogo”. Durante a fila, ficam disponíveis apenas as ações seguras, como abrir pastas e a Ajuda.
+- **Ajuda** — atalhos de teclado e Sobre a Central e licenças.
+
+### Menu de contexto do cartão
+
+Clique com o **botão direito** em um cartão para abrir: Configurar programa…, Abrir pasta do item, Abrir local do arquivo de origem, Copiar caminho de origem, Criar atalhos do item…, Mover para cima, Mover para baixo e Remover do catálogo…. As setas de movimentação ficam desabilitadas nos limites da lista, Criar atalhos fica desabilitado quando o item não tem atalhos configurados e Remover aparece em vermelho. Um duplo clique no cartão continua abrindo a configuração.
+
+### Atalhos de teclado
+
+| Atalho | Ação |
+| --- | --- |
+| `Ctrl+B` | Fazer backup do catálogo |
+| `Ctrl+I` | Importar backup do catálogo |
+| `Ctrl+L` | Abrir pasta de logs |
+| `Ctrl+E` | Configurar item selecionado |
+| `Delete` | Remover item selecionado (com confirmação) |
+| `Ctrl+Z` | Desfazer a última remoção |
+| `Alt+M` | Abrir o menu Mais opções |
+| `F1` | Abrir a janela de atalhos |
+
+Os atalhos são ignorados quando o foco está em um campo de texto ou em um diálogo.
+
+### Backups automáticos, restauração e desfazer
+
+Antes de remover, importar, alterar a pasta raiz ou restaurar um backup, o app salva automaticamente o catálogo em `%LOCALAPPDATA%\CentralInstalacaoVisual\backups`. A pasta mantém no máximo **20 backups automáticos**; os mais antigos são descartados. Em **Mais opções → Catálogo → Restaurar último backup automático…** é possível voltar ao backup mais recente. O catálogo atual é copiado antes de ser substituído, e a data do backup aparece na confirmação.
+
+Depois de remover um item, use **Desfazer** na barra de status ou `Ctrl+Z` para recolocá-lo na posição original. O desfazer vale para a última remoção e é descartado quando outra ação estrutural acontece (mover, importar, alterar a raiz ou restaurar). Remover do catálogo não apaga o instalador de origem nem a pasta extraída.
 
 ## Temas
 
@@ -52,14 +91,16 @@ Os pares de texto da interface são verificados para contraste **WCAG AA** (mín
 
 ## Como usar
 
-1. Baixe `CentralInstalacao.exe` na página de [Releases](https://github.com/Miguel156/Automate-Installation-Center/releases/latest) ou o pacote `CentralInstalacao-1.0.0-onefile.zip`.
+1. Baixe `CentralInstalacao.exe` na página de [Releases](https://github.com/Miguel156/Automate-Installation-Center/releases/latest) ou o pacote `CentralInstalacao-1.1.0-onefile.zip`.
 2. Execute `CentralInstalacao.exe`. Não é necessário instalar Python, Pillow ou 7-Zip.
 3. Clique em **＋ Adicionar** e escolha instaladores (`.exe`, `.msi`) ou arquivos compactados.
 4. Ajuste cada item conforme necessário: argumentos, pasta de extração, senha, atalhos e ícone.
 5. Marque os programas desejados e clique em **Instalar selecionados**. Confirme a execução.
 6. Acompanhe a fila, o log e o resultado de cada item. Para interromper com segurança, use **Parar após o item atual**.
 
-Seus dados ficam em `%LOCALAPPDATA%\CentralInstalacaoVisual` — catálogo, preferências, tema, idioma, ícones e logs. O aplicativo não envia esses dados para a internet.
+> Dica: clique com o botão direito em um cartão para abrir o menu do item, use **Mais opções** para as ações do catálogo e pressione `F1` para consultar os atalhos. A barra de status confirma o resultado de cada ação e pode oferecer **Abrir pasta** ou **Desfazer**.
+
+Seus dados ficam em `%LOCALAPPDATA%\CentralInstalacaoVisual` — catálogo, preferências, tema, idioma, ícones, logs e backups automáticos. O aplicativo não envia esses dados para a internet.
 
 ## Requisitos
 
@@ -91,7 +132,7 @@ pip install -r requirements-build.txt
 python compilar.py --mode onefile
 ```
 
-O executável fica em `dist\onefile\CentralInstalacao.exe` e o pacote `CentralInstalacao-1.0.0-onefile.zip` é criado na raiz do projeto. O build também gera `dist\onefile\Licencas`, o aviso `THIRD_PARTY_NOTICES.txt` e o `build_manifest.json`. Para uma versão de diagnóstico com console, use `python compilar.py --mode onedir --console`.
+O executável fica em `dist\onefile\CentralInstalacao.exe` e o pacote `CentralInstalacao-1.1.0-onefile.zip` é criado na raiz do projeto. O build também gera `dist\onefile\Licencas`, o aviso `THIRD_PARTY_NOTICES.txt` e o `build_manifest.json`. Para uma versão de diagnóstico com console, use `python compilar.py --mode onedir --console`.
 
 A versão exibida no título da janela, no selo do cabeçalho e no manifesto do build vem de `VERSION`, em [`central_instalacao_visual.py`](central_instalacao_visual.py). O pacote gerado aceita `CentralInstalacao.exe --self-test` para validar perfis, motor 7-Zip e extração com senha.
 
@@ -113,6 +154,7 @@ A versão exibida no título da janela, no selo do cabeçalho e no manifesto do 
 ## Segurança e limitações
 
 - As senhas dos arquivos compactados são salvas em **texto simples** no catálogo local. Não use senhas críticas.
+- Os backups automáticos guardam uma cópia local do catálogo, inclusive eventuais senhas em texto simples; proteja a pasta do usuário. Ao relatar um problema, use **Sobre → Copiar diagnóstico**: o texto não inclui senhas nem caminhos pessoais.
 - O app executa os instaladores escolhidos por você. Ele **não é um antivírus** e não verifica a segurança dos arquivos. Use apenas arquivos de origem confiável.
 - Um perfil reconhecido não garante que uma versão futura do instalador aceite os mesmos argumentos. Confira o log e o resultado de cada execução.
 - Revise os itens importados de um backup: os caminhos salvos podem não existir neste computador.
