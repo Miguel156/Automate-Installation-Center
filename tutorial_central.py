@@ -21,6 +21,7 @@ TUTORIAL_SECTIONS = {
                 "Para arquivos EXE, a configuração pode identificar o instalador e sugerir argumentos compatíveis com a biblioteca de perfis. Você revisa e confirma antes de aplicar; é uma sugestão, não uma garantia de compatibilidade.",
                 "Arquivos MSI entram com instalação silenciosa por padrão. Você pode revisar os argumentos e escolher instalação silenciosa ou passiva; a Central já acrescenta o log detalhado.",
                 "Arquivos compactados começam com a ação Extrair. Você pode trocar a ação, o destino, a senha e as demais opções na configuração.",
+                "Use Adicionar pasta… em Mais opções → Catálogo para varrer uma pasta com vários instaladores. O resumo em lote mostra os perfis sugeridos e permite aplicar os compatíveis, revisar um por um ou configurar depois.",
                 "Adicionar não instala nem executa nada. Se cancelar o cadastro de um arquivo, ele nem sequer entra no catálogo.",
             ],
         },
@@ -68,7 +69,7 @@ TUTORIAL_SECTIONS = {
                 "Mais opções → Catálogo: fazer backup manual, importar backup (mesclar ou substituir), restaurar o último backup automático, alterar a pasta raiz, abrir a pasta de dados do app e abrir a pasta de logs.",
                 "Mais opções → Item selecionado: configurar programa, abrir pasta do item, criar atalhos e remover. Sem item selecionado ou durante a fila, as ações incompatíveis ficam desabilitadas.",
                 "Mais opções → Ajuda: atalhos de teclado, Tutorial da Central (esta janela) e Sobre a Central e licenças.",
-                "Atalhos: Ctrl+B faz backup, Ctrl+I importa, Ctrl+L abre os logs, Ctrl+E configura o item selecionado, Ctrl+Z desfaz a última remoção, Delete remove com confirmação, Alt+M abre Mais opções e F1 mostra os atalhos.",
+                "Atalhos: Ctrl+B faz backup, Ctrl+I importa, Ctrl+L abre os logs, Ctrl+E configura o item selecionado, Ctrl+F busca, Ctrl+Z desfaz a última remoção, Delete remove com confirmação, as setas navegam pelos cartões, Espaço marca/desmarca, Enter configura, Alt+M abre Mais opções e F1 mostra a ajuda.",
                 "A barra de status confirma cada ação e pode oferecer ações rápidas, como Abrir pasta depois de salvar um backup ou Desfazer depois de remover um item.",
             ],
         },
@@ -95,6 +96,20 @@ TUTORIAL_SECTIONS = {
                 "Para fechar, use o X da janela. Durante a fila, aguarde o item atual ou use Parar após o item atual antes de fechar.",
             ],
         },
+        {
+            "title": "Novidades da versão 1.3.0: interface Básica e Avançada",
+            "intro": "A Central ganhou duas interfaces com uma chave seletora no cabeçalho. A Básica mostra só o essencial; a Avançada revela todas as ferramentas, filtros e informações.",
+            "bullets": [
+                "Interface Básica: cartões simplificados, apenas + Adicionar, Configurar e Mais opções, busca simples e barra de progresso. As funções principais continuam disponíveis e o menu Mais opções leva ao restante.",
+                "Interface Avançada: filtros (Todos, Prontos, Erros, Selecionados, EXE/MSI, Compactados), ordenação, alternância entre Cartões e Lista compacta, caminho do catálogo, log visível e botões de Simular, Histórico e Backups.",
+                "A escolha de interface, visão e ordenação fica salva. Em Configurar, a seção Avançado (senha, executável portátil, atalhos, ícone, subpasta interna) aparece atrás de “Mostrar opções avançadas” na Básica e já aberta na Avançada.",
+                "Busca em tempo real por nome, descrição, origem ou perfil; Ctrl+F leva ao campo. Filtros e ordenação agem sobre a exibição e o contador mostra quantos itens estão visíveis. “Selecionar todos” marca os resultados filtrados.",
+                "Pré-voo antes da fila: arquivo ausente, destino inválido, pouca espaço em disco, EXE sem argumentos e outros avisos aparecem antes de executar. O cartão também sinaliza origem ausente ou destino não configurado.",
+                "Simular fila mostra os comandos EXE/MSI, destinos de extração e atalhos sem executar nada. O Histórico de execuções guarda data, duração, código de saída e log e permite reexecutar apenas as falhas.",
+                "Visualizador de logs com busca, cópia e Salvar como; central de Backups automáticos com prévia, restauração individual e backup manual etiquetado; Kits salvos para marcar seleções com um clique e exportar/importar em JSON.",
+                "Gerenciador de perfis (novo, editar, duplicar, restaurar, importar e exportar), relatório de execução em HTML/Markdown/JSON com hashes SHA-256, catálogos múltiplos com Abrir catálogo/Salvar como e verificação de atualizações pelo GitHub — esta nunca baixa nem instala nada automaticamente.",
+            ],
+        },
     ],
     "en": [
         {
@@ -116,6 +131,7 @@ TUTORIAL_SECTIONS = {
                 "For EXE files, configuration can identify the installer and suggest arguments from the profiles library. You review and confirm before applying; it is a suggestion, not a compatibility guarantee.",
                 "MSI files start with silent installation enabled. You can review the arguments and choose silent or passive installation; Installation Center adds the detailed log automatically.",
                 "Archive files start with the Extract action. You can change the action, destination, password and other options in the configuration dialog.",
+                "Use Add folder… in More options → Catalog to scan a folder with several installers. The batch summary shows suggested profiles and lets you apply compatible ones, review one by one or configure later.",
                 "Adding does not install or run anything. If you cancel an entry, that file is not added to the catalog.",
             ],
         },
@@ -163,7 +179,7 @@ TUTORIAL_SECTIONS = {
                 "More options → Catalog: make a manual backup, import a backup (merge or replace), restore the latest automatic backup, change the root folder, open the app data folder and open the logs folder.",
                 "More options → Selected item: configure program, open item folder, create shortcuts and remove. With no item selected or while the queue is running, unavailable actions are disabled.",
                 "More options → Help: keyboard shortcuts, Installation Center tutorial (this window) and About Installation Center and licenses.",
-                "Shortcuts: Ctrl+B backs up, Ctrl+I imports, Ctrl+L opens logs, Ctrl+E configures the selected item, Ctrl+Z undoes the last removal, Delete removes with confirmation, Alt+M opens More options and F1 shows the shortcuts.",
+                "Shortcuts: Ctrl+B backs up, Ctrl+I imports, Ctrl+L opens logs, Ctrl+E configures the selected item, Ctrl+F searches, Ctrl+Z undoes the last removal, Delete removes with confirmation, arrow keys move through cards, Space selects/unselects, Enter configures, Alt+M opens More options and F1 shows help.",
                 "The status bar confirms every action and can offer quick actions such as Open folder after saving a backup or Undo after removing an item.",
             ],
         },
@@ -188,6 +204,20 @@ TUTORIAL_SECTIONS = {
                 "About → Copy diagnostics produces a technical summary without passwords or personal paths; use it when reporting problems.",
                 "Safety: only run files from trusted sources. Catalog and backup passwords are stored in plain text. The executable is not digitally signed, so Windows SmartScreen may show a warning.",
                 "To close, use the window X. While the queue is running, wait for the current item or use Stop after current item before closing.",
+            ],
+        },
+        {
+            "title": "What's new in version 1.3.0: Basic and Advanced interface",
+            "intro": "Installation Center now has two interfaces with a selector in the header. Basic shows only the essentials; Advanced reveals every tool, filter and information panel.",
+            "bullets": [
+                "Basic interface: simplified cards, just + Add, Configure and More options, a simple search field and the progress bar. Core functions stay available, and the More options menu leads to the rest.",
+                "Advanced interface: filters (All, Ready, Errors, Selected, EXE/MSI, Archives), sorting, Cards/Compact list view, catalog path, visible log and Simulate, History and Backups buttons.",
+                "Your interface, view and sort choices are saved. In Configure, the Advanced section (password, portable executable, shortcuts, icon, inner folder) sits behind “Show advanced options” in Basic and is already open in Advanced.",
+                "Live search by name, description, source or profile; Ctrl+F focuses the field. Filters and sorting affect the display and the counter shows how many items are visible. “Select all” marks the filtered results.",
+                "Preflight before the queue: missing file, invalid destination, low disk space, EXE without arguments and other warnings appear before running. The card also flags a missing source or unconfigured destination.",
+                "Simulate queue shows EXE/MSI commands, extraction destinations and shortcuts without running anything. Execution history stores date, duration, exit code and log, and Retry failures reruns only failed items.",
+                "Log viewer with search, copy and Save as; Automatic backups center with preview, individual restore and labeled manual backup; Saved kits to mark selections with one click and export/import as JSON.",
+                "Profile manager (new, edit, duplicate, restore, import and export), execution report in HTML/Markdown/JSON with SHA-256 hashes, multiple catalogs with Open catalog/Save as and GitHub update checking — it never downloads or installs anything automatically.",
             ],
         },
     ],
@@ -218,7 +248,7 @@ TOUR_STEPS = {
         {
             "target": "more",
             "title": "Mais opções por contexto",
-            "body": "Este menu reúne as ações do catálogo (backup, importar, restaurar, pasta raiz, dados e logs), do item selecionado e da Ajuda. Clique com o botão direito em um cartão para abrir as ações rápidas do item.",
+            "body": "Este menu reúne as ações do catálogo (backup, importar, restaurar, adicionar pasta, pasta raiz, catálogos, dados e logs), do item selecionado e da Ajuda. Na interface Avançada aparece também o grupo Ferramentas com simulação, histórico, backups, kits, perfis, relatórios e atualizações. Clique com o botão direito em um cartão para abrir as ações rápidas do item.",
         },
         {
             "target": "statusbar",
@@ -228,7 +258,7 @@ TOUR_STEPS = {
         {
             "target": "header",
             "title": "Temas, idioma e ajuda",
-            "body": "Alterne Claro/Escuro e PT/EN no topo quando quiser; as preferências são salvas. Pressione F1 para os atalhos, abra o Tutorial da Central em Mais opções → Ajuda e consulte Sobre para licenças, links e diagnóstico. Bom proveito!",
+            "body": "Alterne a interface Básica/Avançada, o tema Claro/Escuro e o idioma PT/EN no topo quando quiser; as preferências são salvas. Pressione F1 para os atalhos, abra o Tutorial da Central em Mais opções → Ajuda e consulte Sobre para licenças, links, atualizações e diagnóstico. Bom proveito!",
         },
     ],
     "en": [
@@ -255,7 +285,7 @@ TOUR_STEPS = {
         {
             "target": "more",
             "title": "Context-aware More options",
-            "body": "This menu brings together catalog actions (backup, import, restore, root folder, data and logs), selected item actions and Help. Right-click a card for quick item actions.",
+            "body": "This menu brings together catalog actions (backup, import, restore, add folder, root folder, catalogs, data and logs), selected item actions and Help. In Advanced interface a Tools group also appears with simulation, history, backups, kits, profiles, reports and updates. Right-click a card for quick item actions.",
         },
         {
             "target": "statusbar",
@@ -265,7 +295,7 @@ TOUR_STEPS = {
         {
             "target": "header",
             "title": "Themes, language and help",
-            "body": "Switch Light/Dark and PT/EN at the top whenever you want; preferences are saved. Press F1 for shortcuts, open the Installation Center tutorial from More options → Help and check About for licenses, links and diagnostics. Enjoy!",
+            "body": "Switch Basic/Advanced interface, Light/Dark theme and PT/EN language at the top whenever you want; preferences are saved. Press F1 for shortcuts, open the Installation Center tutorial from More options → Help and check About for licenses, links, updates and diagnostics. Enjoy!",
         },
     ],
 }

@@ -1,7 +1,10 @@
-import os, sys, json, queue, threading, subprocess, shutil, datetime, base64, uuid, webbrowser
+import os, sys, json, queue, threading, subprocess, shutil, datetime, base64, uuid, webbrowser, re, time
 from pathlib import Path
 from runtime_recursos import find_7zip, run_process, spawn_process, open_licenses, self_test
 from tutorial_central import TUTORIAL_SECTIONS, TOUR_STEPS
+from textos_130 import TEXTOS_130
+import servicos_130 as services
+import perfis_instalacao as perfis
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 import interface_central as ui
@@ -10,7 +13,7 @@ try:
 except ImportError:
     Image = ImageTk = ImageOps = None
 
-VERSION = '1.2.0'
+VERSION = '1.3.0'
 OLD_ROOT=Path(os.environ.get('LOCALAPPDATA',str(Path.home())))/'CentralInstalacao'
 ROOT=OLD_ROOT.with_name('CentralInstalacaoVisual')
 ROOT.mkdir(parents=True,exist_ok=True)
@@ -22,6 +25,14 @@ CONFIG=ROOT/'catalogo.json';SETTINGS=ROOT/'preferencias.json'
 TEMA_FILE=ROOT/'tema.json'
 LANG_FILE=ROOT/'idioma.json'
 TUTORIAL_FILE=ROOT/'tutorial.json'
+INTERFACE_FILE=ROOT/'interface.json'
+HISTORY_FILE=ROOT/'historico.json'
+KITS_FILE=ROOT/'kits.json'
+CATALOG_STATE_FILE=ROOT/'catalogo_ativo.json'
+USER_PROFILES_FILE=ROOT/'perfis_instalacao_personalizados.json'
+MAX_HISTORY=500
+ERROR_STATUSES=('Erro','Error')
+BUSY_STATUSES=('Processando…','Processing…')
 ACTIONS=['Instalar','Extrair','Extrair e instalar']
 ARCHIVES=('.zip','.7z','.rar','.tar','.gz','.bz2','.xz')
 
@@ -582,6 +593,9 @@ TRANSLATIONS = {
     }
 }
 
+for _lang,_extra in TEXTOS_130.items():
+    TRANSLATIONS.setdefault(_lang,{}).update(_extra)
+
 def _load_language():
     try:
         data = json.loads(LANG_FILE.read_text(encoding='utf-8'))
@@ -613,6 +627,69 @@ def mark_tutorial_welcome_seen():
         return exc
     return None
 
+def load_interface_prefs():
+    prefs={'mode':'basic','view':'cards','sort':'manual'}
+    try:
+        data=json.loads(INTERFACE_FILE.read_text(encoding='utf-8'))
+        if isinstance(data,dict):
+            if data.get('mode') in ('basic','advanced'):prefs['mode']=data['mode']
+            if data.get('view') in ('cards','compact'):prefs['view']=data['view']
+            if data.get('sort') in ('manual','name','status','type'):prefs['sort']=data['sort']
+    except (OSError,ValueError,TypeError,AttributeError):
+        pass
+    return prefs
+
+def save_interface_prefs(prefs):
+    try:
+        write_json(INTERFACE_FILE,prefs)
+        return None
+    except OSError as exc:
+        return exc
+
+def load_history():
+    try:
+        data=json.loads(HISTORY_FILE.read_text(encoding='utf-8'))
+        return [r for r in data if isinstance(r,dict)] if isinstance(data,list) else []
+    except (OSError,ValueError,TypeError,AttributeError):
+        return []
+
+def save_history(records):
+    try:
+        write_json(HISTORY_FILE,list(records)[-MAX_HISTORY:])
+        return None
+    except (OSError,TypeError,ValueError) as exc:
+        return exc
+
+def load_kits():
+    try:
+        data=json.loads(KITS_FILE.read_text(encoding='utf-8'))
+        items=data.get('kits') if isinstance(data,dict) else data
+        return [k for k in items if isinstance(k,dict) and isinstance(k.get('name'),str) and isinstance(k.get('sources'),list)] if isinstance(items,list) else []
+    except (OSError,ValueError,TypeError,AttributeError):
+        return []
+
+def save_kits(kits):
+    try:
+        write_json(KITS_FILE,{'kits':kits})
+        return None
+    except (OSError,TypeError,ValueError) as exc:
+        return exc
+
+def load_active_catalog():
+    try:
+        data=json.loads(CATALOG_STATE_FILE.read_text(encoding='utf-8'))
+        if isinstance(data,dict) and data.get('path'):return Path(data['path'])
+    except (OSError,ValueError,TypeError,AttributeError):
+        pass
+    return CONFIG
+
+def save_active_catalog(path):
+    try:
+        write_json(CATALOG_STATE_FILE,{'path':str(path)})
+        return None
+    except OSError as exc:
+        return exc
+
 CURRENT_LANG = _load_language()
 
 def tr(key, **kwargs):
@@ -624,6 +701,9 @@ def tr(key, **kwargs):
             return text
     return text
 
+def action_label(action):
+    return tr({'Instalar':'action_install','Extrair':'action_extract','Extrair e instalar':'action_extract_install'}.get(action,'action_install'))
+
 def tutorial_sections():
     return TUTORIAL_SECTIONS.get(CURRENT_LANG) or TUTORIAL_SECTIONS['pt']
 
@@ -634,7 +714,7 @@ class App(tk.Tk):
     def __init__(self):
         super().__init__()
         self._setup_scale_limit()
-        self.geometry('1160x850')
+        self.geometry('1160x920')
         self.minsize(760,560)
         self.fonts=ui.resolve_fonts(self)
         select_theme(load_theme())
@@ -648,6 +728,18 @@ class App(tk.Tk):
         self.controls=[]
         self.checks=[]
         self.images={}
+        prefs=load_interface_prefs()
+        self.interface_mode=prefs['mode']
+        self.view_mode=prefs['view']
+        self.sort_mode=prefs['sort']
+        self.active_filter='all'
+        self.search_text=''
+        self._search_job=None
+        self.catalog_path=load_active_catalog()
+        self._last_exit_code=None
+        self._run_id=None
+        self._run_failed_keys=set()
+        self._update_check_result=None
         self._tutorial_window=None
         self._tour_window=None
         self._tour_highlights=[]
@@ -736,6 +828,110 @@ class App(tk.Tk):
             font=ui.font_tuple(fonts,'ui',9),bg=BG,
         )
         self._theme_selector.pack(side='left')
+        interface_row=tk.Frame(selector,bg=BG)
+        interface_row.pack(anchor='e',pady=(6,0))
+        tk.Label(interface_row,text=tr('interface_label'),bg=BG,fg=MUTED,font=ui.font_tuple(fonts,'ui',9)).pack(side='left',padx=(0,8))
+        self._interface_selector=ui.SegmentedToggle(
+            interface_row,[('basic',tr('interface_basic')),('advanced',tr('interface_advanced'))],
+            self.interface_mode,self._choose_interface,tokens=tokens,
+            font=ui.font_tuple(fonts,'ui',9),bg=BG,
+        )
+        self._interface_selector.pack(side='left')
+        self._attach_tooltip(self._lang_selector,tr('tooltip_lang'))
+        self._attach_tooltip(self._theme_selector,tr('tooltip_theme'))
+        self._attach_tooltip(self._interface_selector,tr('tooltip_interface'))
+
+    def _attach_tooltip(self,widget,text):
+        state={'win':None,'job':None}
+        def show():
+            state['job']=None
+            if not widget.winfo_exists():return
+            x=widget.winfo_rootx()+12;y=widget.winfo_rooty()+widget.winfo_height()+6
+            win=tk.Toplevel(widget);win.overrideredirect(True);win.configure(bg=BORDER)
+            tk.Label(win,text=text,bg=THEME['surface'],fg=TEXT,font=ui.font_tuple(self.fonts,'ui',9),padx=8,pady=4,justify='left',wraplength=360).pack(padx=1,pady=1)
+            win.update_idletasks();win.geometry(f'+{x}+{y}');win.attributes('-topmost',True)
+            state['win']=win
+        def enter(event=None):
+            if state['job']:widget.after_cancel(state['job'])
+            state['job']=widget.after(550,show)
+        def leave(event=None):
+            if state['job']:
+                try:widget.after_cancel(state['job'])
+                except tk.TclError:pass
+                state['job']=None
+            if state['win'] is not None:
+                try:state['win'].destroy()
+                except tk.TclError:pass
+                state['win']=None
+        widget.bind('<Enter>',enter,add='+');widget.bind('<Leave>',leave,add='+');widget.bind('<ButtonPress-1>',leave,add='+')
+
+    def _choose_interface(self,mode):
+        if self.busy or mode not in ('basic','advanced') or mode==self.interface_mode:return False
+        self.interface_mode=mode
+        err=save_interface_prefs({'mode':self.interface_mode,'view':self.view_mode,'sort':self.sort_mode})
+        self._rebuild_ui()
+        if err:messagebox.showwarning(tr('interface_label'),str(err))
+        self._set_status(tr('interface_switched',mode=tr('interface_'+mode)))
+        return True
+
+    def _on_search_change(self,*args):
+        self.search_text=self.search_var.get()
+        if self._search_job:
+            try:self.after_cancel(self._search_job)
+            except tk.TclError:pass
+        self._search_job=self.after(160,self._apply_search_refresh)
+
+    def _apply_search_refresh(self):
+        self._search_job=None
+        self.refresh()
+
+    def _clear_search_event(self,event=None):
+        self.clear_search()
+        return 'break'
+
+    def clear_search(self):
+        if getattr(self,'search_var',None) is not None:self.search_var.set('')
+        self.search_text=''
+        self.refresh()
+
+    def clear_search_and_filters(self):
+        if getattr(self,'search_var',None) is not None:self.search_var.set('')
+        self.search_text=''
+        self.active_filter='all'
+        self.sort_mode='manual'
+        if getattr(self,'filter_var',None) is not None and getattr(self,'_filter_labels',None):
+            self.filter_var.set(self._filter_labels[0])
+        if getattr(self,'sort_var',None) is not None and getattr(self,'_sort_labels',None):
+            self.sort_var.set(self._sort_labels[0])
+        save_interface_prefs({'mode':self.interface_mode,'view':self.view_mode,'sort':self.sort_mode})
+        self.refresh()
+
+    def _on_filter_selected(self,event=None):
+        label=self.filter_var.get() if self.filter_var is not None else ''
+        self.active_filter=self._filter_codes[self._filter_labels.index(label)] if label in self._filter_labels else 'all'
+        self.refresh()
+
+    def _on_sort_selected(self,event=None):
+        label=self.sort_var.get() if self.sort_var is not None else ''
+        self.sort_mode=self._sort_codes[self._sort_labels.index(label)] if label in self._sort_labels else 'manual'
+        save_interface_prefs({'mode':self.interface_mode,'view':self.view_mode,'sort':self.sort_mode})
+        self.refresh()
+
+    def _choose_view(self,mode):
+        if mode not in ('cards','compact') or mode==self.view_mode:return False
+        self.view_mode=mode
+        toggle=getattr(self,'view_toggle',None)
+        if toggle is not None:
+            try:toggle._value=mode;toggle._redraw()
+            except tk.TclError:pass
+        save_interface_prefs({'mode':self.interface_mode,'view':self.view_mode,'sort':self.sort_mode})
+        self.refresh()
+        return True
+
+    def focus_search(self):
+        entry=getattr(self,'search_entry',None)
+        if entry is not None and entry.winfo_exists():
+            entry.focus_set();entry.select_range(0,'end')
 
     def _choose_language(self,lang):
         if self.busy:return False
@@ -758,7 +954,7 @@ class App(tk.Tk):
         return True
 
     def _root_caption(self):
-        return tr('root_label')+'   ·   '+str(self.base)
+        return tr('root_label')+'   ·   '+str(self.base)+'   ·   '+tr('catalog_label')+': '+self.catalog_path.name
 
     def _rebuild_ui(self):
         self.busy=False
@@ -801,28 +997,78 @@ class App(tk.Tk):
 
         # Barra de ações.
         tools=tk.Frame(self,bg=BG)
-        tools.pack(fill='x',padx=32,pady=(0,10))
+        tools.pack(fill='x',padx=32,pady=(0,8))
         self._toolbar=tools
         self._toolbar_actions={}
         actions=[
             ('add',tr('btn_add'),self.add,'soft'),
             ('configure',tr('btn_configure'),self.edit,'secondary'),
-            ('item_folder',tr('btn_open_item_folder'),self.open_destination,'secondary'),
-            ('root_folder',tr('btn_open_root_folder'),self.open_root,'secondary'),
-            ('more',tr('btn_more_options'),self.more_menu,'secondary'),
         ]
+        if self.interface_mode=='advanced':
+            actions += [
+                ('item_folder',tr('btn_open_item_folder'),self.open_destination,'secondary'),
+                ('root_folder',tr('btn_open_root_folder'),self.open_root,'secondary'),
+                ('simulate',tr('btn_simulate'),self.simulate_selected,'secondary'),
+                ('history',tr('btn_history'),self.open_history,'secondary'),
+                ('backups',tr('btn_backups'),self.open_backups_center,'secondary'),
+            ]
+        actions.append(('more',tr('btn_more_options'),self.more_menu,'secondary'))
+        tooltips={'add':'tooltip_add','configure':'tooltip_configure','item_folder':'tooltip_item_folder','root_folder':'tooltip_root_folder','simulate':'tooltip_simulate','history':'tooltip_history','backups':'tooltip_backups','more':'tooltip_more'}
         self.more_options_btn=None
         for key,text,cmd,kind in actions:
             b=self.button(tools,text,cmd,kind=kind)
             b.pack(side='left',padx=(0,8))
+            self._attach_tooltip(b,tr(tooltips[key]))
             self._toolbar_actions[key]=b
             if key=='more':self.more_options_btn=b
             else:self.controls.append(b)
+
+        # Busca (sempre) e filtros/ordenação/visão (interface avançada).
+        search_row=tk.Frame(self,bg=BG)
+        search_row.pack(fill='x',padx=32,pady=(0,8))
+        tk.Label(search_row,text=tr('search_label'),bg=BG,fg=MUTED,font=ui.font_tuple(fonts,'ui',9)).pack(side='left',padx=(0,6))
+        self.search_var=tk.StringVar(value=self.search_text)
+        self.search_entry=ttk.Entry(search_row,textvariable=self.search_var,width=20)
+        self.search_entry.pack(side='left',fill='x',expand=True)
+        self.search_entry.bind('<Escape>',self._clear_search_event)
+        self.search_clear_btn=self.button(search_row,'×',self.clear_search,kind='ghost',height=30)
+        self.search_clear_btn.pack(side='left',padx=(4,0))
+        self._attach_tooltip(self.search_entry,tr('tooltip_search'))
+        self._attach_tooltip(self.search_clear_btn,tr('tooltip_clear_search'))
+        self.search_var.trace_add('write',self._on_search_change)
+        self.filter_var=None;self.filter_combo=None;self.sort_var=None;self.sort_combo=None;self.view_toggle=None
+        if self.interface_mode=='advanced':
+            tk.Label(search_row,text=tr('filter_label'),bg=BG,fg=MUTED,font=ui.font_tuple(fonts,'ui',9)).pack(side='left',padx=(12,6))
+            self._filter_codes=['all','ready','error','selected','exe_msi','archives']
+            self._filter_labels=[tr('filter_all'),tr('filter_ready'),tr('filter_error'),tr('filter_selected'),tr('filter_exe_msi'),tr('filter_archives')]
+            self.filter_var=tk.StringVar(value=self._filter_labels[self._filter_codes.index(self.active_filter) if self.active_filter in self._filter_codes else 0])
+            self.filter_combo=ttk.Combobox(search_row,textvariable=self.filter_var,values=self._filter_labels,state='readonly',width=13)
+            self.filter_combo.pack(side='left')
+            self.filter_combo.bind('<<ComboboxSelected>>',self._on_filter_selected)
+            self._attach_tooltip(self.filter_combo,tr('tooltip_filter'))
+            tk.Label(search_row,text=tr('sort_label'),bg=BG,fg=MUTED,font=ui.font_tuple(fonts,'ui',9)).pack(side='left',padx=(10,6))
+            self._sort_codes=['manual','name','status','type']
+            self._sort_labels=[tr('sort_manual'),tr('sort_name'),tr('sort_status'),tr('sort_type')]
+            self.sort_var=tk.StringVar(value=self._sort_labels[self._sort_codes.index(self.sort_mode) if self.sort_mode in self._sort_codes else 0])
+            self.sort_combo=ttk.Combobox(search_row,textvariable=self.sort_var,values=self._sort_labels,state='readonly',width=17)
+            self.sort_combo.pack(side='left')
+            self.sort_combo.bind('<<ComboboxSelected>>',self._on_sort_selected)
+            self._attach_tooltip(self.sort_combo,tr('tooltip_sort'))
+            tk.Label(search_row,text=tr('view_label'),bg=BG,fg=MUTED,font=ui.font_tuple(fonts,'ui',9)).pack(side='left',padx=(10,6))
+            self.view_toggle=ui.SegmentedToggle(
+                search_row,[('cards',tr('view_cards')),('compact',tr('view_compact'))],
+                self.view_mode,self._choose_view,tokens=tokens,font=ui.font_tuple(fonts,'ui',9),bg=BG,
+            )
+            self.view_toggle.pack(side='left')
+            self._attach_tooltip(self.view_toggle,tr('tooltip_view'))
         self.root_text=tk.StringVar(value=self._root_caption())
-        tk.Label(
-            self,textvariable=self.root_text,anchor='w',fg=MUTED,bg=BG,
-            font=ui.font_tuple(fonts,'ui',9),
-        ).pack(fill='x',padx=34,pady=(0,10))
+        self.root_label=None
+        if self.interface_mode=='advanced':
+            self.root_label=tk.Label(
+                self,textvariable=self.root_text,anchor='w',fg=MUTED,bg=BG,
+                font=ui.font_tuple(fonts,'ui',9),
+            )
+            self.root_label.pack(fill='x',padx=34,pady=(0,10))
 
         # Catálogo com rolagem.
         area=tk.Frame(self,bg=BORDER,bd=1)
@@ -848,6 +1094,11 @@ class App(tk.Tk):
             font=ui.font_tuple(fonts,'ui',10),text=tr('btn_select_all'),bg=BG,size=20,
         )
         self.allcheck.pack(side='left')
+        self.select_filtered_btn=None
+        if self.interface_mode=='advanced':
+            self.select_filtered_btn=self.button(selection,tr('btn_select_filtered'),self.select_filtered,kind='secondary',height=30)
+            self.select_filtered_btn.pack(side='left',padx=(16,0))
+            self.controls.append(self.select_filtered_btn)
         self.count=tk.StringVar()
         tk.Label(
             selection,textvariable=self.count,bg=BG,fg=MUTED,
@@ -877,9 +1128,10 @@ class App(tk.Tk):
             loghead,text=tr('log_title'),bg=BG,fg=TEXT,
             font=ui.font_tuple(fonts,'ui',10,'bold'),
         ).pack(side='left')
-        self.button(
-            loghead,tr('btn_open_logs'),self.open_logs_folder,height=32,
-        ).pack(side='right')
+        self.log_open_btn=self.button(loghead,tr('btn_open_logs'),self.open_logs_folder,height=32)
+        self.log_open_btn.pack(side='right')
+        self.log_view_btn=self.button(loghead,tr('btn_view_log'),self.open_log_viewer,height=32)
+        self.log_view_btn.pack(side='right',padx=(0,8))
         logframe=tk.Frame(self,bg=tokens['log_bg'],highlightthickness=1,highlightbackground=BORDER,bd=0)
         logframe.pack(fill='x',padx=32)
         self.log=tk.Text(
@@ -999,8 +1251,9 @@ class App(tk.Tk):
         if statusbar is None:return
         for widget in (area,selection,self.run,progressrow,loghead,logframe,statusbar):widget.pack_forget()
         statusbar.pack(side='bottom',fill='x',padx=32,pady=(6,12))
-        logframe.pack(side='bottom',fill='x',padx=32)
-        loghead.pack(side='bottom',fill='x',padx=32,pady=(4,6))
+        if self.interface_mode=='advanced':
+            logframe.pack(side='bottom',fill='x',padx=32)
+            loghead.pack(side='bottom',fill='x',padx=32,pady=(4,6))
         progressrow.pack(side='bottom',fill='x',padx=32,pady=(8,6))
         self.run.pack(side='bottom',fill='x',padx=32)
         selection.pack(side='bottom',fill='x',padx=32,pady=8)
@@ -1059,6 +1312,10 @@ class App(tk.Tk):
         s.configure('TCheckbutton',background=BG,foreground=TEXT,font=ui.font_tuple(f,'ui',10),indicatorcolor=t['entry_bg'])
         s.map('TCheckbutton',background=[('active',BG)],foreground=[('active',TEXT),('disabled',t['faint'])],indicatorcolor=[('selected',t['accent']),('active',t['accent']),('disabled',t['border_strong'])])
         s.configure('Horizontal.TProgressbar',background=t['accent'],troughcolor=t['surface_alt'],bordercolor=t['border'],lightcolor=t['accent'],darkcolor=t['accent'],thickness=8,borderwidth=0)
+        s.configure('Treeview',background=t['surface'],fieldbackground=t['surface'],foreground=TEXT,bordercolor=t['border'],lightcolor=t['border'],darkcolor=t['border'],rowheight=self._px(30),font=ui.font_tuple(f,'ui',9),borderwidth=0)
+        s.map('Treeview',background=[('selected',t['accent_soft'])],foreground=[('selected',t['on_accent_soft'])])
+        s.configure('Treeview.Heading',background=t['surface_alt'],foreground=t['text'],bordercolor=t['border'],lightcolor=t['border'],darkcolor=t['border'],relief='flat',font=ui.font_tuple(f,'ui',9,'bold'),padding=(8,6))
+        s.map('Treeview.Heading',background=[('active',t['hover'])])
         s.configure('Vertical.TScrollbar',background=t['scrollbar_thumb'],troughcolor=t['scrollbar_bg'],bordercolor=t['scrollbar_bg'],darkcolor=t['scrollbar_thumb'],lightcolor=t['scrollbar_thumb'],arrowcolor=t['muted'],gripcount=0)
         s.map('Vertical.TScrollbar',background=[('active',t['scrollbar_hover']),('pressed',t['scrollbar_hover'])],arrowcolor=[('active',t['text'])])
         s.configure('Log.Vertical.TScrollbar',background=t['scrollbar_thumb'],troughcolor=t['log_bg'],bordercolor=t['log_bg'],darkcolor=t['scrollbar_thumb'],lightcolor=t['scrollbar_thumb'],arrowcolor=t['log_muted'],gripcount=0)
@@ -1076,25 +1333,28 @@ class App(tk.Tk):
             kind=kind,height=height,padding=22 if kind=='primary' else 16,
         )
     def load_catalog(self):
-        if not CONFIG.exists() and (OLD_ROOT/'catalogo.json').exists():
+        default_catalog=self.catalog_path==CONFIG
+        if default_catalog and not CONFIG.exists() and (OLD_ROOT/'catalogo.json').exists():
             if messagebox.askyesno(tr('msg_catalog_copy_title'),tr('msg_catalog_copy_question')):
                 try:
-                    shutil.copy2(OLD_ROOT/'catalogo.json',CONFIG)
+                    shutil.copy2(OLD_ROOT/'catalogo.json',self.catalog_path)
                     if (OLD_ROOT/'preferencias.json').exists():shutil.copy2(OLD_ROOT/'preferencias.json',SETTINGS)
                     self.base=configured_root();self.root_text.set(self._root_caption())
                 except OSError as exc:messagebox.showerror('Importação',str(exc))
         try:
-            if CONFIG.exists():
-                data=json.loads(CONFIG.read_text(encoding='utf-8'))
+            if self.catalog_path.exists():
+                data=json.loads(self.catalog_path.read_text(encoding='utf-8'))
                 if not isinstance(data,list) or not all(isinstance(i,dict) and all(k in i for k in ('name','source','action')) for i in data):raise ValueError('Catálogo inválido.')
                 self.items=data
         except Exception as exc:
-            if CONFIG.exists():shutil.copy2(CONFIG,CONFIG.with_name('catalogo.invalido-'+datetime.datetime.now().strftime('%Y%m%d-%H%M%S')+'.json'))
+            if self.catalog_path.exists():shutil.copy2(self.catalog_path,self.catalog_path.with_name(self.catalog_path.stem+'.invalido-'+datetime.datetime.now().strftime('%Y%m%d-%H%M%S')+'.json'))
             self.items=[];messagebox.showerror(tr('msg_catalog_error_title'),tr('msg_catalog_invalid',exc=str(exc)))
-    def save(self):write_json(CONFIG,self.items)
+    def save(self):
+        self.catalog_path.parent.mkdir(parents=True,exist_ok=True)
+        write_json(self.catalog_path,self.items)
     def resize_cards(self,event):
         self.canvas.itemconfigure(self.window,width=event.width)
-        cols=2 if event.width>=740 else 1
+        cols=1 if (self.interface_mode=='advanced' and self.view_mode=='compact') else (2 if event.width>=740 else 1)
         if cols!=self.columns:self.columns=cols;self.refresh()
     def _on_cards_configure(self,event=None):
         self.canvas.configure(scrollregion=self.canvas.bbox('all'))
@@ -1130,62 +1390,172 @@ class App(tk.Tk):
                     self.images[key]=ImageTk.PhotoImage(im,master=self)
             return self.images[key]
         except (OSError,ValueError):return None
+    def _norm_search(self,text):
+        import unicodedata
+        value=unicodedata.normalize('NFKD',str(text or '')).encode('ascii','ignore').decode('ascii','ignore').lower()
+        return ' '.join(value.split())
+
+    def _item_search_text(self,item):
+        return self._norm_search(' '.join(str(p or '') for p in (
+            item.get('name',''),item.get('description',''),item.get('source',''),
+            item.get('profile_name',''),item.get('status',''),item.get('action',''),
+            Path(str(item.get('source',''))).suffix,
+        )))
+
+    def _visible_indices(self):
+        indices=list(range(len(self.items)))
+        if self.interface_mode=='advanced':
+            filt=self.active_filter
+            if filt=='ready':
+                indices=[i for i in indices if str(self.items[i].get('status','')) not in ERROR_STATUSES+BUSY_STATUSES]
+            elif filt=='error':
+                indices=[i for i in indices if str(self.items[i].get('status','')) in ERROR_STATUSES]
+            elif filt=='selected':
+                indices=[i for i in indices if self.items[i].get('selected')]
+            elif filt=='exe_msi':
+                indices=[i for i in indices if Path(str(self.items[i].get('source',''))).suffix.lower() in ('.exe','.msi')]
+            elif filt=='archives':
+                indices=[i for i in indices if Path(str(self.items[i].get('source',''))).suffix.lower() in ARCHIVES]
+        query=self._norm_search(self.search_text)
+        if query:
+            tokens=query.split()
+            indices=[i for i in indices if all(tok in self._item_search_text(self.items[i]) for tok in tokens)]
+        if self.interface_mode=='advanced':
+            if self.sort_mode=='name':
+                indices.sort(key=lambda i:self._norm_search(self.items[i].get('name','')))
+            elif self.sort_mode=='status':
+                def rank(i):
+                    status=str(self.items[i].get('status',''))
+                    return 0 if status in ERROR_STATUSES else 1 if status in BUSY_STATUSES else 2
+                indices.sort(key=lambda i:(rank(i),self._norm_search(self.items[i].get('name',''))))
+            elif self.sort_mode=='type':
+                indices.sort(key=lambda i:(Path(str(self.items[i].get('source',''))).suffix.lower(),self._norm_search(self.items[i].get('name',''))))
+        return indices
+
+    def _status_visual(self,status):
+        if status in ERROR_STATUSES:return THEME['error']
+        if status in BUSY_STATUSES:return THEME['warning']
+        return THEME['success'] if status else THEME['muted']
+
+    def _quick_item_alert(self,item):
+        source=str(item.get('source',''))
+        if not source or not Path(source).is_file():return tr('card_alert_source_missing')
+        if item.get('action','')!='Instalar' and not str(item.get('dest','')).strip():return tr('card_alert_dest_missing')
+        return None
+
+    def _bind_context(self,widgets,n):
+        def on_context(event,k=n):
+            if self.busy:return 'break'
+            self.focus_item(k)
+            self.item_context_menu(k,event.x_root,event.y_root)
+            return 'break'
+        for w in widgets:
+            if w is None:continue
+            w.bind('<Button-3>',on_context,add='+')
+
     def refresh(self):
         top=self.canvas.yview()[0]
         for w in self.cards.winfo_children():w.destroy()
         self.checks=[];self.card_frames={};self.checkvars={}
-        for c in (0,1):self.cards.columnconfigure(c,weight=1 if c<self.columns else 0,uniform='cards')
         tokens=THEME;fonts=self.fonts
+        visible=self._visible_indices()
+        if self.active is not None and self.active not in visible:self.active=None
+        compact=self.interface_mode=='advanced' and self.view_mode=='compact'
+        if compact:self.columns=1
+        else:
+            width=self.canvas.winfo_width()
+            self.columns=2 if width<=1 or width>=740 else 1
+        if compact:
+            self.cards.columnconfigure(0,weight=1,uniform='')
+            self.cards.columnconfigure(1,weight=0,uniform='')
+        else:
+            for c in (0,1):self.cards.columnconfigure(c,weight=1 if c<self.columns else 0,uniform='cards')
         if not self.items:
             empty=tk.Frame(self.cards,bg=PANEL)
-            empty.grid(row=0,column=0,columnspan=self.columns,sticky='nsew',pady=46)
+            empty.grid(row=0,column=0,columnspan=max(1,self.columns),sticky='nsew',pady=46)
             ui.create_brand_mark(empty,tokens,size=58,bg=PANEL).pack()
             tk.Label(empty,text=tr('empty_title'),bg=PANEL,fg=TEXT,font=ui.font_tuple(fonts,'display',16,'bold')).pack(pady=(16,6))
             tk.Label(empty,text=tr('empty_body'),bg=PANEL,fg=MUTED,font=ui.font_tuple(fonts,'ui',10),justify='center').pack()
-            self.button(empty,tr('btn_add'),self.add,kind='soft',height=36).pack(pady=(16,0))
-        for n,item in enumerate(self.items):
-            active=n==self.active
-            frame=tk.Frame(self.cards,bg=tokens['card'],highlightbackground=tokens['accent'] if active else tokens['border'],highlightcolor=tokens['accent'] if active else tokens['border'],highlightthickness=1,padx=16,pady=12)
-            frame.grid(row=n//self.columns,column=n%self.columns,sticky='nsew',padx=12,pady=8)
-            self.card_frames[n]=frame
-            frame.columnconfigure(2,weight=1)
-            var=tk.BooleanVar(value=bool(item.get('selected')))
-            self.checkvars[n]=var
-            check=ui.RoundCheck(frame,var,lambda k=n,v=var:self.toggle(k,v),tokens=tokens,font=ui.font_tuple(fonts,'ui',10),bg=tokens['card'],size=20,state='disabled' if self.busy else 'normal')
-            check.grid(row=0,column=0,rowspan=3,padx=(0,10),sticky='n');self.checks.append(check)
-            icon=self.get_icon(item)
-            ext=Path(item['source']).suffix.lower()
-            fallback=tr('card_exe') if ext=='.exe' else tr('card_msi') if ext=='.msi' else tr('card_zip')
-            pic=ui.IconTile(frame,tokens=tokens,text=fallback,image=icon,size=52,font=ui.font_tuple(fonts,'ui',10,'bold'))
-            pic.grid(row=0,column=1,rowspan=3,padx=(0,14),sticky='w')
-            wrap=320 if self.columns==2 else 620
-            name=tk.Label(frame,text=item['name'],bg=tokens['card'],fg=TEXT,font=ui.font_tuple(fonts,'display',12,'bold'),anchor='w',justify='left',wraplength=wrap);name.grid(row=0,column=2,sticky='w')
-            desc=tk.Label(frame,text=default_description(item),bg=tokens['card'],fg=MUTED,font=ui.font_tuple(fonts,'ui',10),anchor='w',justify='left',wraplength=wrap);desc.grid(row=1,column=2,sticky='w',pady=(4,0))
-            status=item.get('status',tr('status_ready_short'))
-            if status==tr('status_error'):color=tokens['error']
-            elif status==tr('status_processing'):color=tokens['warning']
-            elif status in (tr('status_ready_short'),tr('status_ready')):color=tokens['success']
-            else:color=tokens['muted']
-            state=tk.Label(frame,text='●  '+status,bg=tokens['card'],fg=color,font=ui.font_tuple(fonts,'ui',9,'bold'),anchor='w',justify='left',wraplength=wrap);state.grid(row=2,column=2,sticky='w',pady=(7,0))
-            gear=tk.Button(frame,text='⚙',command=lambda k=n:self.edit_index(k),font=('Segoe UI Symbol',13),bg=tokens['card'],fg=tokens['muted'],activebackground=tokens['hover'],activeforeground=TEXT,disabledforeground=tokens['faint'],relief='flat',bd=0,highlightthickness=0,cursor='hand2',state='disabled' if self.busy else 'normal',width=2);gear.grid(row=0,column=3,rowspan=2,padx=(8,0),sticky='ne')
-            for w in (frame,pic,name,desc,state):
-                w.bind('<Button-1>',lambda e,k=n:self.focus_item(k));w.bind('<Double-1>',lambda e,k=n:self.edit_index(k))
-            def on_context(event,k=n):
-                if self.busy:return 'break'
-                self.focus_item(k)
-                self.item_context_menu(k,event.x_root,event.y_root)
-                return 'break'
-            for w in (frame,pic,name,desc,state,check,gear):
-                w.bind('<Button-3>',on_context,add='+')
-        selected=sum(bool(i.get('selected')) for i in self.items)
-        self.count.set(tr('selection_info',sel=selected,total=len(self.items)))
-        self.allvar.set(bool(self.items) and selected==len(self.items))
+            btns=tk.Frame(empty,bg=PANEL);btns.pack(pady=(16,0))
+            self.button(btns,tr('btn_add'),self.add,kind='soft',height=36).pack(side='left')
+            self.button(btns,tr('btn_add_folder'),self.add_folder,kind='soft',height=36).pack(side='left',padx=(8,0))
+        elif not visible:
+            empty=tk.Frame(self.cards,bg=PANEL)
+            empty.grid(row=0,column=0,columnspan=max(1,self.columns),sticky='nsew',pady=46)
+            tk.Label(empty,text=tr('empty_filter_title'),bg=PANEL,fg=TEXT,font=ui.font_tuple(fonts,'display',16,'bold')).pack(pady=(0,6))
+            tk.Label(empty,text=tr('empty_filter_body'),bg=PANEL,fg=MUTED,font=ui.font_tuple(fonts,'ui',10),justify='center',wraplength=680).pack()
+            self.button(empty,tr('btn_clear_filters'),self.clear_search_and_filters,kind='soft',height=36).pack(pady=(16,0))
+        else:
+            show_advanced=self.interface_mode=='advanced'
+            for pos,n in enumerate(visible):
+                item=self.items[n];active=n==self.active
+                frame=tk.Frame(self.cards,bg=tokens['card'],highlightbackground=tokens['accent'] if active else tokens['border'],highlightcolor=tokens['accent'] if active else tokens['border'],highlightthickness=1,padx=12 if (compact or not show_advanced) else 16,pady=7 if compact else (12 if show_advanced else 9))
+                self.card_frames[n]=frame
+                var=tk.BooleanVar(value=bool(item.get('selected')))
+                self.checkvars[n]=var
+                ext=Path(str(item.get('source',''))).suffix.lower()
+                fallback=tr('card_exe') if ext=='.exe' else tr('card_msi') if ext=='.msi' else tr('card_zip')
+                status=str(item.get('status',tr('status_ready_short')))
+                if compact:
+                    frame.grid(row=pos,column=0,sticky='ew',padx=2,pady=3);frame.columnconfigure(2,weight=1)
+                    check=ui.RoundCheck(frame,var,lambda k=n,v=var:self.toggle(k,v),tokens=tokens,font=ui.font_tuple(fonts,'ui',10),bg=tokens['card'],size=18,state='disabled' if self.busy else 'normal')
+                    check.grid(row=0,column=0,padx=(0,10),sticky='w');self.checks.append(check)
+                    tk.Label(frame,text=fallback,bg=tokens['accent_soft'],fg=tokens['on_accent_soft'],font=ui.font_tuple(fonts,'ui',8,'bold'),padx=8,pady=2).grid(row=0,column=1,padx=(0,10),sticky='w')
+                    name=tk.Label(frame,text=item['name'],bg=tokens['card'],fg=TEXT,font=ui.font_tuple(fonts,'display',10,'bold'),anchor='w');name.grid(row=0,column=2,sticky='w')
+                    state=tk.Label(frame,text='●  '+status,bg=tokens['card'],fg=self._status_visual(status),font=ui.font_tuple(fonts,'ui',9,'bold'),anchor='e');state.grid(row=0,column=3,padx=(10,8),sticky='e')
+                    gear=tk.Button(frame,text='⚙',command=lambda k=n:self.edit_index(k),font=('Segoe UI Symbol',11),bg=tokens['card'],fg=tokens['muted'],activebackground=tokens['hover'],activeforeground=TEXT,disabledforeground=tokens['faint'],relief='flat',bd=0,highlightthickness=0,cursor='hand2',state='disabled' if self.busy else 'normal',width=2);gear.grid(row=0,column=4,sticky='e')
+                    widgets=[frame,name,state]
+                    alert=self._quick_item_alert(item)
+                    if alert:
+                        al=tk.Label(frame,text=alert,bg=tokens['card'],fg=tokens['warning'],font=ui.font_tuple(fonts,'ui',9),anchor='w');al.grid(row=1,column=2,columnspan=3,sticky='w',pady=(2,0));widgets.append(al)
+                    for w in widgets:
+                        w.bind('<Button-1>',lambda e,k=n:self.focus_item(k));w.bind('<Double-1>',lambda e,k=n:self.edit_index(k))
+                    self._bind_context(widgets+[check,gear],n)
+                    continue
+                frame.grid(row=pos//self.columns,column=pos%self.columns,sticky='nsew',padx=12,pady=8)
+                frame.columnconfigure(2,weight=1)
+                icon=self.get_icon(item);icon_size=52 if show_advanced else 44
+                check=ui.RoundCheck(frame,var,lambda k=n,v=var:self.toggle(k,v),tokens=tokens,font=ui.font_tuple(fonts,'ui',10),bg=tokens['card'],size=20 if show_advanced else 18,state='disabled' if self.busy else 'normal')
+                rowspan=5 if show_advanced else 3
+                check.grid(row=0,column=0,rowspan=rowspan,padx=(0,10),sticky='n');self.checks.append(check)
+                pic=ui.IconTile(frame,tokens=tokens,text=fallback,image=icon,size=icon_size,font=ui.font_tuple(fonts,'ui',10,'bold'))
+                pic.grid(row=0,column=1,rowspan=rowspan,padx=(0,14 if show_advanced else 10),sticky='w')
+                wrap=320 if self.columns==2 else 620
+                name=tk.Label(frame,text=item['name'],bg=tokens['card'],fg=TEXT,font=ui.font_tuple(fonts,'display',12,'bold'),anchor='w',justify='left',wraplength=wrap);name.grid(row=0,column=2,sticky='w')
+                desc=None
+                if show_advanced:
+                    desc=tk.Label(frame,text=default_description(item),bg=tokens['card'],fg=MUTED,font=ui.font_tuple(fonts,'ui',10),anchor='w',justify='left',wraplength=wrap);desc.grid(row=1,column=2,sticky='w',pady=(4,0))
+                    state=tk.Label(frame,text='●  '+status,bg=tokens['card'],fg=self._status_visual(status),font=ui.font_tuple(fonts,'ui',9,'bold'),anchor='w',justify='left',wraplength=wrap);state.grid(row=2,column=2,sticky='w',pady=(7,0))
+                    next_row=3
+                    profile_label=None;alert_label=None
+                    profile_name=str(item.get('profile_name',''))
+                    if profile_name:
+                        profile_label=tk.Label(frame,text=tr('card_profile',name=profile_name),bg=tokens['card'],fg=BLUE,font=ui.font_tuple(fonts,'ui',9,'bold'),anchor='w',justify='left',wraplength=wrap);profile_label.grid(row=next_row,column=2,sticky='w',pady=(4,0));next_row+=1
+                    alert=self._quick_item_alert(item)
+                    if alert:
+                        alert_label=tk.Label(frame,text=alert,bg=tokens['card'],fg=tokens['warning'],font=ui.font_tuple(fonts,'ui',9),anchor='w',justify='left',wraplength=wrap);alert_label.grid(row=next_row,column=2,sticky='w',pady=(4,0))
+                    gear=tk.Button(frame,text='⚙',command=lambda k=n:self.edit_index(k),font=('Segoe UI Symbol',13),bg=tokens['card'],fg=tokens['muted'],activebackground=tokens['hover'],activeforeground=TEXT,disabledforeground=tokens['faint'],relief='flat',bd=0,highlightthickness=0,cursor='hand2',state='disabled' if self.busy else 'normal',width=2);gear.grid(row=0,column=3,rowspan=2,padx=(8,0),sticky='ne')
+                else:
+                    state=tk.Label(frame,text='●  '+status,bg=tokens['card'],fg=self._status_visual(status),font=ui.font_tuple(fonts,'ui',9,'bold'),anchor='w',justify='left',wraplength=wrap);state.grid(row=1,column=2,sticky='w',pady=(6,0))
+                    profile_label=None;alert_label=None
+                    alert=self._quick_item_alert(item)
+                    if alert:
+                        alert_label=tk.Label(frame,text=alert,bg=tokens['card'],fg=tokens['warning'],font=ui.font_tuple(fonts,'ui',9),anchor='w',justify='left',wraplength=wrap);alert_label.grid(row=2,column=2,sticky='w',pady=(4,0))
+                    gear=None
+                widgets=[w for w in (frame,pic,name,desc,state,profile_label,alert_label) if w is not None]
+                for w in widgets:
+                    w.bind('<Button-1>',lambda e,k=n:self.focus_item(k));w.bind('<Double-1>',lambda e,k=n:self.edit_index(k))
+                self._bind_context(widgets+[check,gear],n)
+        self.update_selection_count()
         self._scale_widget_spacing(self.cards);self.canvas.update_idletasks();self.canvas.yview_moveto(top)
 
     def update_selection_count(self):
         selected=sum(bool(i.get('selected')) for i in self.items)
-        self.count.set(tr('selection_info',sel=selected,total=len(self.items)))
-        self.allvar.set(bool(self.items) and selected==len(self.items))
+        text=tr('selection_info',sel=selected,total=len(self.items))
+        visible=self._visible_indices()
+        if len(visible)!=len(self.items):text+=' · '+tr('filter_info',shown=len(visible),total=len(self.items))
+        self.count.set(text)
+        self.allvar.set(bool(visible) and all(self.items[i].get('selected') for i in visible))
     def focus_item(self,n):
         if self.busy:return
         old=self.active
@@ -1203,24 +1573,44 @@ class App(tk.Tk):
     def mark_all(self):
         if self.busy:return
         value=self.allvar.get()
-        for n,item in enumerate(self.items):
-            item['selected']=value
+        for n in self._visible_indices():
+            self.items[n]['selected']=value
             if n in self.checkvars:self.checkvars[n].set(value)
         self.save()
         self.update_selection_count()
+
+    def select_filtered(self):
+        if self.busy:return
+        visible=self._visible_indices()
+        if not visible:
+            self._set_status(tr('empty_filter_title'));return
+        for n in visible:
+            self.items[n]['selected']=True
+            if n in self.checkvars:self.checkvars[n].set(True)
+        self.save();self.update_selection_count()
+        self._set_status(tr('msg_filter_selected',count=len(visible)))
+
     def selected(self):
         if self.active is None or not 0<=self.active<len(self.items):messagebox.showinfo(tr('msg_select_item_title'),tr('msg_select_item'));return None
         return self.items[self.active]
 
     def add(self):
         if self.busy:return
-        files=filedialog.askopenfilenames(filetypes=[('Pacotes','*.exe *.msi *.zip *.7z *.rar *.tar *.gz *.bz2 *.xz'),('Todos','*.*')])
-        for filename in files:
-            p=Path(filename)
-            if p.suffix.lower() not in ARCHIVES+('.exe','.msi'):messagebox.showwarning(tr('msg_format_title'),tr('msg_format_unsupported',name=p.name));continue
-            self.items.append(dict(name=p.stem,source=str(p),selected=True,action='Extrair' if p.suffix.lower() in ARCHIVES else 'Instalar',dest=str(self.base/p.stem),inner='',args='',silent=False,status=tr('status_ready_short'),portable='',desktop=False,startmenu=False,password='',description='',icon=''))
-            self.active=len(self.items)-1
-        self.save();self.refresh()
+        files=filedialog.askopenfilenames(title=tr('btn_add'),filetypes=[('Pacotes','*.exe *.msi *.zip *.7z *.rar *.tar *.gz *.bz2 *.xz'),('Todos','*.*')])
+        if files:self._add_paths([Path(f) for f in files])
+
+    def add_folder(self):
+        if self.busy:return
+        folder=filedialog.askdirectory(title=tr('dlg_add_folder_title'))
+        if not folder:return
+        root=Path(folder)
+        try:
+            files=sorted((p for p in root.rglob('*') if p.is_file() and p.suffix.lower() in ARCHIVES+('.exe','.msi')),key=lambda p:str(p).lower())
+        except OSError as exc:
+            messagebox.showerror(tr('add_folder_title'),str(exc));return
+        if not files:
+            messagebox.showinfo(tr('add_folder_title'),tr('add_folder_none'));return
+        self._add_paths(files)
 
     def _new_menu(self,parent=None):
         """Menu nativo com as cores fixas do tema ativo."""
@@ -1251,6 +1641,13 @@ class App(tk.Tk):
         self.bind('<Delete>',lambda e:self._shortcut(e,self._remove_selected_silent))
         self.bind('<F1>',lambda e:self._shortcut(e,self.open_help))
         self.bind('<Alt-m>',lambda e:self._shortcut(e,self.more_menu_from_keyboard))
+        self.bind('<Control-f>',lambda e:self._shortcut(e,self.focus_search))
+        self.bind('<Left>',lambda e:self._shortcut(e,lambda:self._navigate_cards(-1)))
+        self.bind('<Right>',lambda e:self._shortcut(e,lambda:self._navigate_cards(1)))
+        self.bind('<Up>',lambda e:self._shortcut(e,lambda:self._navigate_cards(-self._nav_columns())))
+        self.bind('<Down>',lambda e:self._shortcut(e,lambda:self._navigate_cards(self._nav_columns())))
+        self.bind('<space>',lambda e:self._shortcut(e,self._toggle_active))
+        self.bind('<Return>',self._return_shortcut)
 
     def _shortcut(self,event,action):
         if not self._shortcut_context_ok():return None
@@ -1273,6 +1670,37 @@ class App(tk.Tk):
     def _remove_selected_silent(self):
         if self.busy or self._current_item() is None:return
         self.remove()
+
+    def _edit_active_silent(self):
+        if self.busy or self._current_item() is None:return
+        self.edit()
+
+    def _return_shortcut(self,event):
+        if isinstance(self.focus_get(),ui.PillButton):return None
+        return self._shortcut(event,self._edit_active_silent)
+
+    def _nav_columns(self):
+        if self.interface_mode=='advanced' and self.view_mode=='compact':return 1
+        return max(1,self.columns)
+
+    def _navigate_cards(self,step):
+        if self.busy:return
+        visible=self._visible_indices()
+        if not visible:return
+        if self.active not in visible:
+            self.focus_item(visible[0]);return
+        index=visible.index(self.active)
+        self.focus_item(visible[(index+step)%len(visible)])
+
+    def _toggle_active(self):
+        if self.busy:return
+        visible=self._visible_indices()
+        if not visible:return
+        if self.active not in visible:
+            self.focus_item(visible[0]);return
+        item=self.items[self.active];item['selected']=not bool(item.get('selected'))
+        if self.active in self.checkvars:self.checkvars[self.active].set(bool(item.get('selected')))
+        self.save();self.update_selection_count()
 
     # ---------- barra de status e feedback ----------
     def _invoke_status_action(self):
@@ -1334,7 +1762,7 @@ class App(tk.Tk):
             BACKUPS.mkdir(parents=True,exist_ok=True)
             target=BACKUPS/f'catalogo-{stamp}-{reason}.json'
             write_json(target,self.items)
-            files=sorted(BACKUPS.glob('catalogo-*.json'),key=lambda p:p.stat().st_mtime,reverse=True)
+            files=sorted((p for p in BACKUPS.glob('catalogo-*.json') if '-manual-' not in p.name),key=lambda p:p.stat().st_mtime,reverse=True)
             for old in files[MAX_AUTO_BACKUPS:]:
                 try:old.unlink()
                 except OSError:pass
@@ -1360,15 +1788,20 @@ class App(tk.Tk):
             messagebox.showinfo(tr('msg_restore_backup_title'),tr('msg_restore_backup_none'));return
         when=self._backup_time(latest)
         if not messagebox.askyesno(tr('msg_restore_backup_title'),tr('msg_restore_backup_confirm',when=when,path=str(latest))):return
+        return self._restore_backup_file(latest,when=when)
+
+    def _restore_backup_file(self,path,when=None):
+        if self.busy:return False
+        path=Path(path);when=when or self._backup_time(path)
         try:
-            data=json.loads(latest.read_text(encoding='utf-8'))
-            if not isinstance(data,list) or not all(isinstance(i,dict) and all(k in i for k in ('name','source','action')) for i in data):raise ValueError('Catálogo inválido.')
+            data=services.read_backup(path)
         except Exception as exc:
-            messagebox.showerror(tr('msg_restore_backup_error_title'),tr('msg_restore_backup_invalid',exc=str(exc)));return
-        if self._create_auto_backup('antes-restauracao') is None:return
+            messagebox.showerror(tr('msg_restore_backup_error_title'),tr('msg_restore_backup_invalid',exc=str(exc)));return False
+        if self._create_auto_backup('antes-restauracao') is None:return False
         self.items=data;self.active=None
         self._clear_undo();self.save();self.refresh()
         self._set_status(tr('msg_restore_backup_done',when=when))
+        return True
 
     def undo_remove(self):
         if self.busy or not self._last_removed:return False
@@ -1413,7 +1846,7 @@ class App(tk.Tk):
         if response is None:return
         if not response and not messagebox.askyesno(tr('msg_import_confirm_title'),tr('msg_import_confirm')):return
         if self._create_auto_backup('antes-importar') is None:return
-        try:shutil.copy2(CONFIG,CONFIG.with_suffix('.bak'))
+        try:shutil.copy2(self.catalog_path,self.catalog_path.with_suffix('.bak'))
         except Exception:pass
         self._clear_undo()
         if response:
@@ -1433,6 +1866,7 @@ class App(tk.Tk):
         catalog=self._new_menu(m)
         item_menu=self._new_menu(m)
         help_menu=self._new_menu(m)
+        tools=self._new_menu(m) if self.interface_mode=='advanced' else None
         item_node=self._current_item()
         label=tr('menu_item',name=self._short_name(item_node.get('name',''),34)) if item_node is not None else tr('menu_item_none')
         idle=not self.busy
@@ -1440,10 +1874,16 @@ class App(tk.Tk):
         catalog.add_command(label=tr('menu_import'),accelerator='Ctrl+I',command=self.import_catalog,state='normal' if idle else 'disabled')
         latest=self._latest_auto_backup()
         catalog.add_command(label=tr('menu_restore_backup'),command=self.restore_latest_backup,state='normal' if idle and latest is not None else 'disabled')
+        catalog.add_command(label=tr('menu_add_folder'),command=self.add_folder,state='normal' if idle else 'disabled')
         catalog.add_separator()
         catalog.add_command(label=tr('menu_change_root'),command=self.choose_root,state='normal' if idle else 'disabled')
-        catalog.add_command(label=tr('menu_open_data'),command=self.open_data_folder)
+        if self.interface_mode=='advanced':
+            catalog.add_command(label=tr('menu_open_data'),command=self.open_data_folder)
         catalog.add_command(label=tr('menu_open_logs'),accelerator='Ctrl+L',command=self.open_logs_folder)
+        if self.interface_mode=='advanced':
+            catalog.add_separator()
+            catalog.add_command(label=tr('menu_open_catalog'),command=self.open_catalog,state='normal' if idle else 'disabled')
+            catalog.add_command(label=tr('menu_save_catalog_as'),command=self.save_catalog_as,state='normal' if idle else 'disabled')
         m.add_cascade(label=tr('menu_catalog'),menu=catalog)
         if item_node is not None and idle:
             item_menu.add_command(label=tr('ctx_configure'),accelerator='Ctrl+E',command=self.edit)
@@ -1456,12 +1896,25 @@ class App(tk.Tk):
             placeholder=tr('ctx_select_hint') if item_node is None else tr('status_processing')
             item_menu.add_command(label=placeholder,state='disabled')
             m.add_cascade(label=label,menu=item_menu,state='disabled')
+        if tools is not None:
+            state='normal' if idle else 'disabled'
+            tools.add_command(label=tr('menu_simulate'),command=self.simulate_selected,state=state)
+            tools.add_command(label=tr('menu_history'),command=self.open_history,state=state)
+            tools.add_command(label=tr('menu_backups_center'),command=self.open_backups_center,state=state)
+            tools.add_command(label=tr('menu_log_viewer'),command=self.open_log_viewer,state='normal')
+            tools.add_separator()
+            tools.add_command(label=tr('menu_kits'),command=self.open_kits,state=state)
+            tools.add_command(label=tr('menu_profiles'),command=self.open_profiles_manager,state='normal')
+            tools.add_command(label=tr('menu_export_report'),command=self.export_report,state=state)
+            tools.add_separator()
+            tools.add_command(label=tr('menu_check_updates'),command=self.check_updates,state='normal')
+            m.add_cascade(label=tr('menu_tools'),menu=tools)
         help_menu.add_command(label=tr('menu_keyboard_shortcuts'),accelerator='F1',command=self.open_help)
         help_menu.add_command(label=tr('menu_tutorial'),command=self.open_tutorial)
         help_menu.add_separator()
         help_menu.add_command(label=tr('menu_about'),command=self.open_about)
         m.add_cascade(label=tr('menu_help'),menu=help_menu)
-        m._submenus=(catalog,item_menu,help_menu)
+        m._submenus=(catalog,item_menu,tools,help_menu) if tools is not None else (catalog,item_menu,help_menu)
         return m
 
     def more_menu(self,anchor=None):
@@ -1484,8 +1937,9 @@ class App(tk.Tk):
         m.add_command(label=tr('ctx_copy_source'),command=lambda i=index:self.copy_source_path(i))
         m.add_command(label=tr('ctx_create_shortcuts'),command=self.shortcuts,state='normal' if (item.get('desktop') or item.get('startmenu')) else 'disabled')
         m.add_separator()
-        m.add_command(label=tr('ctx_move_up'),command=lambda:self.move_item(-1),state='normal' if index>0 else 'disabled')
-        m.add_command(label=tr('ctx_move_down'),command=lambda:self.move_item(1),state='normal' if index<len(self.items)-1 else 'disabled')
+        manual_order=(self.interface_mode!='advanced') or self.sort_mode=='manual'
+        m.add_command(label=tr('ctx_move_up'),command=lambda:self.move_item(-1),state='normal' if manual_order and index>0 else 'disabled')
+        m.add_command(label=tr('ctx_move_down'),command=lambda:self.move_item(1),state='normal' if manual_order and index<len(self.items)-1 else 'disabled')
         m.add_separator()
         m.add_command(label=tr('ctx_remove'),accelerator='Delete',command=self.remove,foreground=t['error'],activeforeground=t['error'])
         return m
@@ -1615,7 +2069,7 @@ class App(tk.Tk):
         tk.Label(wrap,text=tr('help_intro'),bg=BG,fg=MUTED,font=ui.font_tuple(fonts,'ui',10)).pack(anchor='w',pady=(4,14))
         grid=tk.Frame(wrap,bg=BG);grid.pack(fill='x')
         grid.columnconfigure(1,weight=1)
-        shortcuts=[('Ctrl+B','help_backup'),('Ctrl+I','help_import'),('Ctrl+L','help_logs'),('Ctrl+E','help_configure'),('Delete','help_remove'),('Ctrl+Z','help_undo'),('Alt+M','help_more'),('F1','help_this')]
+        shortcuts=[('Ctrl+B','help_backup'),('Ctrl+I','help_import'),('Ctrl+L','help_logs'),('Ctrl+E','help_configure'),('Ctrl+F','help_search'),('Delete','help_remove'),('Ctrl+Z','help_undo'),(tr('key_arrows'),'help_navigate'),(tr('key_space'),'help_toggle'),('Enter','help_edit'),('Alt+M','help_more'),('F1','help_this')]
         for row,(keys,key) in enumerate(shortcuts):
             tk.Label(grid,text=keys,bg=tokens['accent_soft'],fg=tokens['on_accent_soft'],font=ui.font_tuple(fonts,'mono',9,'bold'),padx=10,pady=4).grid(row=row,column=0,sticky='w',pady=4,padx=(0,16))
             tk.Label(grid,text=tr(key),bg=BG,fg=TEXT,font=ui.font_tuple(fonts,'ui',10),anchor='w',justify='left',wraplength=390).grid(row=row,column=1,sticky='w',pady=4)
@@ -1657,6 +2111,7 @@ class App(tk.Tk):
             self._copy_diagnostics();feedback.set(tr('about_copied'))
         self.button(footer,tr('about_copy_diag'),copy_diag,height=34).pack(side='left')
         self.button(footer,tr('about_third_party'),open_licenses,height=34).pack(side='left',padx=(8,0))
+        self.button(footer,tr('btn_check_updates'),lambda:self.check_updates(parent=w),height=34).pack(side='left',padx=(8,0))
         self.button(footer,tr('btn_close'),w.destroy,primary=True,height=36).pack(side='right')
         self._center_dialog(w,min_width=620)
 
@@ -1683,6 +2138,7 @@ class App(tk.Tk):
         lines=[
             f'Central de Instalação v{VERSION} — diagnóstico',
             f'Theme: {THEME_NAME} | Language: {CURRENT_LANG}',
+            f'Interface: {self.interface_mode} | View: {self.view_mode} | Sort: {self.sort_mode}',
             f'OS: {windows}',
             f'Python: {sys.version.split()[0]} | frozen: {bool(getattr(sys,"frozen",False))} | Tk: {self.tk.call("info","patchlevel")}',
             f'Pillow: {pillow}',
@@ -1982,7 +2438,7 @@ class App(tk.Tk):
         if self.busy:return
         self.focus_item(n)
         self.edit()
-    def edit(self):
+    def _legacy_edit_120(self):
         if self.busy:return
         item=self.selected()
         if item is None:return
@@ -2072,10 +2528,24 @@ class App(tk.Tk):
         if self.busy:return
         jobs=[(n,dict(i)) for n,i in enumerate(self.items) if i.get('selected')]
         if not jobs:return messagebox.showinfo(tr('msg_no_selection_title'),tr('msg_no_selection'))
-        summary='\n'.join(i['name']+': '+i['action'] for _,i in jobs)
-        if not messagebox.askyesno(tr('msg_confirm_run_title'),summary+'\n\n'+tr('msg_confirm_run')):return
+        errors,warnings=services.preflight_jobs(jobs,tr)
+        if errors:
+            messagebox.showwarning(tr('preflight_title'),tr('preflight_errors_header')+'\n\n'+'\n'.join('•  '+error for error in errors))
+            self._set_status(tr('preflight_blocked_status'));return
+        summary=[]
+        for _n,item in jobs:
+            line=item['name']+': '+action_label(item.get('action',''))
+            if item.get('action')!='Instalar' and item.get('dest'):line+='  →  '+str(item['dest'])
+            summary.append(line)
+        prompt='\n'.join(summary)+'\n\n'+tr('msg_confirm_run')
+        title=tr('msg_confirm_run_title')
+        if warnings:
+            prompt=tr('preflight_warnings_header')+'\n'+'\n'.join('•  '+warning for warning in warnings)+'\n\n'+prompt
+            title=tr('preflight_title')
+        if not messagebox.askyesno(title,prompt):return
         self.busy=True;self.stop.clear();self.progress['maximum']=len(jobs);self.progress['value']=0
         self.progress_count.set(tr('progress_count',done=0,total=len(jobs)))
+        self._run_id=uuid.uuid4().hex;self._run_failed_keys=set()
         for b in self.controls+[self.run,self.allcheck]:b.configure(state='disabled')
         self.cancel.configure(state='normal')
         self._status_action=None
@@ -2086,8 +2556,8 @@ class App(tk.Tk):
         self.update_idletasks()
         sw=self.winfo_screenwidth();sh=self.winfo_screenheight()
         width=min(self._px(1160),max(480,sw-48))
-        height=min(self._px(850),max(400,sh-96))
-        self.minsize(min(self._px(760),width),min(self._px(460),height))
+        height=min(self._px(920),max(400,sh-96))
+        self.minsize(min(self._px(760),width),min(self._px(520),height))
         self.geometry(f'{width}x{height}')
         self.log.configure(height=4)
         actual=self._scale_detected
@@ -2172,6 +2642,7 @@ class App(tk.Tk):
         else:raise ValueError('Instalador precisa ser .exe ou .msi.')
         command=subprocess.list2cmdline([str(exe)])+' '+args
         result=self._watch_installer(command,p.parent,msi_log)
+        self._last_exit_code=result
         if result==0:return tr('install_msi_done') if ext=='.msi' else tr('install_exe_done')
         if ext=='.msi':
             if result==3010:return tr('install_msi_reboot_pending')
@@ -2182,6 +2653,7 @@ class App(tk.Tk):
         try:
             for pos,(n,item) in enumerate(jobs,1):
                 if self.stop.is_set():break
+                started=time.monotonic();self._last_exit_code=None;state=''
                 self.events.put(('status',n,tr('status_processing')));self.emit(tr('install_starting',name=item['name']))
                 try:
                     p=Path(item['source']).resolve();action=item['action']
@@ -2200,6 +2672,7 @@ class App(tk.Tk):
                         with self.logfile.open('a',encoding='utf-8') as log:
                             log.write('\n--- Saída do 7-Zip (comando/senha não registrados) ---\n');log.flush()
                             result=run_process(command,stdout=log,stderr=subprocess.STDOUT,stdin=subprocess.DEVNULL,creationflags=subprocess.CREATE_NO_WINDOW).returncode
+                        self._last_exit_code=result
                         if result!=0:raise RuntimeError(tr('extract_error',code=result))
                         self.emit(tr('extract_done',path=str(dest)))
                         state=self.install(internal(dest,item['inner']),item) if action=='Extrair e instalar' else 'Extração concluída'
@@ -2207,7 +2680,11 @@ class App(tk.Tk):
                             try:create_shortcuts(item);self.emit(tr('shortcuts_created',name=item['name']))
                             except Exception as exc:state+='; atalho falhou';self.emit(tr('shortcut_failed',exc=str(exc)))
                     self.events.put(('status',n,state));self.emit(item['name']+': '+state)
-                except Exception as exc:self.events.put(('status',n,tr('status_error')));self.emit(item['name']+': '+tr('error_prefix',exc=str(exc)))
+                    status='warning' if 'atalho falhou' in state else 'success';message=state
+                except Exception as exc:
+                    status='error';message=str(exc) or tr('status_error')
+                    self.events.put(('status',n,tr('status_error')));self.emit(item['name']+': '+tr('error_prefix',exc=str(exc)))
+                self.events.put(('item_done',n,status,message,time.monotonic()-started,getattr(self,'_last_exit_code',None)))
                 self.events.put(('progress',pos))
         finally:self.events.put(('done',))
     def poll(self):
@@ -2220,6 +2697,20 @@ class App(tk.Tk):
                     self._log_lines.append(text)
                     self.log.configure(state='normal');self.log.insert('end',text);self.log.see('end');self.log.configure(state='disabled')
                 elif e[0]=='status':self.items[e[1]]['status']=e[2];self.refresh();self.info.set(self.items[e[1]]['name']+': '+e[2])
+                elif e[0]=='item_done':
+                    _,idx,status,message,duration,exit_code=e
+                    item=self.items[idx] if 0<=idx<len(self.items) else {}
+                    record={
+                        'id':uuid.uuid4().hex,'run_id':self._run_id or '',
+                        'timestamp':datetime.datetime.now().isoformat(timespec='seconds'),
+                        'name':item.get('name',''),'action':item.get('action',''),
+                        'source':item.get('source',''),'dest':item.get('dest',''),
+                        'profile':item.get('profile_name',''),'status':status,'message':message,
+                        'duration':round(float(duration or 0),2),'exit_code':exit_code,'logfile':str(self.logfile),
+                    }
+                    history=load_history();history.append(record);save_history(history)
+                    if status=='error' and self._run_id:
+                        self._run_failed_keys.add((str(item.get('name','')),str(item.get('source',''))))
                 elif e[0]=='progress':
                     self.progress['value']=e[1]
                     self.progress_count.set(tr('progress_count',done=e[1],total=int(self.progress['maximum'])))
@@ -2227,9 +2718,1043 @@ class App(tk.Tk):
                     self.busy=False;self.save()
                     for b in self.controls+[self.run,self.allcheck]:b.configure(state='normal')
                     self.cancel.configure(state='disabled');self._refresh_status_buttons()
-                    self.refresh();self.info.set(tr('queue_finished'))
+                    self.refresh()
+                    failures=len(self._run_failed_keys)
+                    if failures:
+                        self._set_status(tr('queue_finished_with_failures',count=failures),action_text=tr('btn_retry_failures'),action_command=lambda:self.retry_failed())
+                    else:self._set_status(tr('queue_finished'))
         except queue.Empty:pass
         self.after(100,self.poll)
+    # ---------- helpers para os novos diálogos da 1.3.0 ----------
+    def _new_toplevel(self,title,resizable=(False,True)):
+        w=tk.Toplevel(self);w.title(title);w.configure(bg=BG);w.resizable(*resizable);w.transient(self);w.grab_set();self._style_dialog(w)
+        return w
+
+    def _prompt_text(self,title,prompt,initial=''):
+        w=tk.Toplevel(self);w.title(title);w.configure(bg=BG);w.resizable(False,False);w.transient(self);w.grab_set();self._style_dialog(w)
+        wrap=tk.Frame(w,bg=BG);wrap.pack(fill='both',expand=True,padx=22,pady=18)
+        tk.Label(wrap,text=prompt,bg=BG,fg=TEXT,font=ui.font_tuple(self.fonts,'ui',10)).pack(anchor='w')
+        var=tk.StringVar(value=initial)
+        entry=ttk.Entry(wrap,textvariable=var,width=46);entry.pack(fill='x',pady=(8,14));entry.focus_set();entry.select_range(0,'end')
+        result={'value':None}
+        def ok(event=None):
+            value=var.get().strip()
+            if not value:
+                messagebox.showwarning(title,tr('prompt_value_required'),parent=w);return 'break'
+            result['value']=value;w.destroy();return 'break'
+        footer=tk.Frame(wrap,bg=BG);footer.pack(fill='x')
+        self.button(footer,tr('btn_cancel'),w.destroy).pack(side='left')
+        self.button(footer,tr('btn_save'),ok,primary=True,height=38).pack(side='right')
+        w.bind('<Return>',ok);w.bind('<Escape>',lambda e:w.destroy())
+        self._center_dialog(w,min_width=420)
+        self.wait_window(w)
+        return result['value']
+
+    def _tree_widget(self,parent,columns,headings,widths,height=10):
+        frame=tk.Frame(parent,bg=BG)
+        tree=ttk.Treeview(frame,columns=columns,show='headings',height=height,selectmode='browse')
+        for col,heading,width in zip(columns,headings,widths):
+            tree.heading(col,text=heading,anchor='w');tree.column(col,width=self._px(width),minwidth=self._px(40),anchor='w',stretch=col in ('name','item','title','note','message','args','file'))
+        sb=ttk.Scrollbar(frame,orient='vertical',command=tree.yview);tree.configure(yscrollcommand=sb.set)
+        tree.pack(side='left',fill='both',expand=True);sb.pack(side='right',fill='y')
+        return frame,tree
+
+    # ---------- perfis: identificação, biblioteca e gerenciador ----------
+    def _custom_profile_updates(self):
+        try:
+            if not USER_PROFILES_FILE.exists():return []
+            data=json.loads(USER_PROFILES_FILE.read_text(encoding='utf-8'))
+            return [p for p in data if isinstance(p,dict)] if isinstance(data,list) else []
+        except (OSError,ValueError,TypeError,AttributeError):
+            return []
+
+    def _write_custom_profiles(self,updates):
+        USER_PROFILES_FILE.parent.mkdir(parents=True,exist_ok=True)
+        write_json(USER_PROFILES_FILE,updates)
+
+    def _load_profiles_safe(self,parent=None):
+        try:return perfis.load_profiles()
+        except Exception as exc:
+            messagebox.showerror(tr('profile_library_error_title'),str(exc),parent=parent or self);return None
+
+    def _profile_reason(self,e):
+        try:return int(e.get('score',0))
+        except (TypeError,ValueError):return 0
+
+    def _choose_profile_dialog(self,pairs,parent=None):
+        w=tk.Toplevel(self);w.title(tr('profile_ambiguous_title'));w.configure(bg=BG);w.resizable(False,False);w.transient(self);w.grab_set();self._style_dialog(w)
+        wrap=tk.Frame(w,bg=BG);wrap.pack(fill='both',expand=True,padx=22,pady=20)
+        tk.Label(wrap,text=tr('profile_ambiguous_body'),bg=BG,fg=TEXT,font=ui.font_tuple(self.fonts,'ui',10),justify='left',anchor='w',wraplength=520).pack(anchor='w')
+        choices=[tr('profile_manual_choice')]+[p['name'] for p,_e in pairs]
+        var=tk.StringVar(value=choices[0])
+        ttk.Combobox(wrap,textvariable=var,values=choices,state='readonly',width=58).pack(fill='x',pady=(12,14))
+        result={'pair':None}
+        def done():
+            choice=var.get()
+            if choice in choices[1:]:result['pair']=pairs[choices.index(choice)-1]
+            w.destroy()
+        footer=tk.Frame(wrap,bg=BG);footer.pack(fill='x')
+        self.button(footer,tr('btn_cancel'),w.destroy).pack(side='left')
+        self.button(footer,tr('profile_btn_continue'),done,primary=True,height=38).pack(side='right')
+        w.bind('<Escape>',lambda e:w.destroy())
+        self._center_dialog(w,min_width=520)
+        self.wait_window(w)
+        return result['pair']
+
+    def _profile_suggestion(self,item,parent=None):
+        source=str(item.get('source',''))
+        if not source or not Path(source).is_file():
+            messagebox.showwarning(tr('profile_library_error_title'),tr('preflight_error_source_missing',name=item.get('name','?'),source=source or '—'),parent=parent or self)
+            return 'manual'
+        profiles=self._load_profiles_safe(parent)
+        if profiles is None:return 'manual'
+        try:
+            self.configure(cursor='watch');self.update_idletasks()
+            try:m=perfis.metadata(source)
+            finally:self.configure(cursor='')
+        except Exception as exc:
+            messagebox.showerror(tr('profile_library_error_title'),str(exc),parent=parent or self);return 'manual'
+        found=perfis.candidates(profiles,source,m)
+        if not found:
+            item['profile_note']=tr('profile_manual_note');return 'manual'
+        ambiguous=len(found)>1
+        chosen=found[0] if not ambiguous else self._choose_profile_dialog(found,parent)
+        if chosen is None:
+            item['profile_note']=tr('profile_manual_note');return 'manual'
+        p,e=chosen
+        item['profile_id']=p['id'];item['profile_name']=p['name'];item['profile_source']=p['source']
+        item['profile_evidence']={**e,'signature_status':m.get('signature'),'signer':m.get('signer'),'product':m.get('product'),'company':m.get('company')}
+        item['profile_note']=p.get('note','')
+        if p.get('arguments') is None:
+            messagebox.showinfo(tr('profile_without_args_title'),tr('profile_without_args_body',name=p['name'],note=p.get('note','')),parent=parent or self)
+            item['profile_note']=tr('profile_manual_note');return 'manual'
+        status=m.get('signature') or tr('profile_unavailable');signer=m.get('signer') or tr('profile_no_signer')
+        details='\n'.join([
+            tr('profile_detail_profile')+': '+p['name'],
+            tr('profile_detail_file')+': '+Path(source).name,
+            tr('profile_detail_args')+': '+str(p.get('arguments') or ''),
+            '',
+            tr('profile_detail_name')+': '+tr('profile_value_match' if e.get('filename') else 'profile_value_unconfirmed'),
+            tr('profile_detail_metadata')+': '+tr('profile_value_match' if e.get('metadata') else 'profile_value_unconfirmed'),
+            tr('profile_detail_signature')+': '+str(status)+' — '+str(signer),
+        ])
+        if e.get('conflicts'):
+            details+='\n\n'+tr('profile_conflicts_header')+'\n'+'\n'.join(e['conflicts'])
+        verified=e.get('score')==3 and not e.get('conflicts') and not ambiguous
+        if not verified:
+            decision=messagebox.askyesnocancel(tr('profile_confirm_title'),details+'\n\n'+tr('profile_unverified_note'),parent=parent or self)
+            if decision is None:return 'cancel'
+            if not decision:
+                item['profile_note']=tr('profile_manual_note');return 'manual'
+        item['args']=p.get('arguments','');item['profile_applied']=True
+        item['profile_note']=tr('profile_verified_note' if verified else 'profile_accepted_note',note=p.get('note',''))
+        return 'applied'
+
+    def _detect_batch_profile(self,item):
+        source=str(item.get('source',''))
+        profiles=perfis.load_profiles()
+        m=perfis.metadata(source)
+        found=perfis.candidates(profiles,source,m)
+        if len(found)==1 and found[0][0].get('arguments'):
+            p,e=found[0]
+            return {'profile':p,'evidence':e,'metadata':m,'verified':e.get('score')==3 and not e.get('conflicts')}
+        return None
+
+    def _apply_batch_profile(self,item,hit):
+        p=hit['profile'];e=hit['evidence'];m=hit['metadata']
+        item['profile_id']=p['id'];item['profile_name']=p['name'];item['profile_source']=p['source']
+        item['profile_evidence']={**e,'signature_status':m.get('signature'),'signer':m.get('signer'),'product':m.get('product'),'company':m.get('company')}
+        item['profile_note']=tr('profile_batch_note',note=p.get('note',''))
+        item['args']=p.get('arguments','');item['profile_applied']=True
+
+    def _profile_editor_dialog(self,profile,title,existing_ids=None,original_id=None):
+        fields=[('profiles_field_id','id'),('profiles_field_name','name'),('profiles_field_filename_regex','filename_regex'),('profiles_field_product_regex','product_regex'),('profiles_field_publisher_regex','publisher_regex'),('profiles_field_arguments','arguments'),('profiles_field_source','source'),('profiles_field_note','note')]
+        existing_ids=set(existing_ids or [])
+        w=tk.Toplevel(self);w.title(title);w.configure(bg=BG);w.resizable(False,False);w.transient(self);w.grab_set();self._style_dialog(w)
+        wrap=tk.Frame(w,bg=BG);wrap.pack(fill='both',expand=True,padx=22,pady=(18,0));wrap.columnconfigure(1,weight=1)
+        vars={}
+        for row,(label_key,key) in enumerate(fields):
+            tk.Label(wrap,text=tr(label_key),bg=BG,fg=MUTED,font=ui.font_tuple(self.fonts,'ui',10)).grid(row=row,column=0,sticky='w',padx=(0,12),pady=6)
+            var=tk.StringVar(value=str(profile.get(key) or ''));vars[key]=var
+            ttk.Entry(wrap,textvariable=var,width=58).grid(row=row,column=1,sticky='ew',pady=6)
+        tk.Label(wrap,text=tr('field_hint'),bg=BG,fg=MUTED,font=ui.font_tuple(self.fonts,'ui',8),justify='left',anchor='w',wraplength=680).grid(row=len(fields),column=0,columnspan=2,sticky='w',pady=(8,0))
+        result={'profile':None}
+        def save():
+            data={k:(v.get().strip() if k!='arguments' else v.get()) for k,v in vars.items()}
+            try:
+                if not __import__('re').fullmatch(r'[a-z0-9][a-z0-9-]*',data['id']):raise ValueError(tr('profiles_invalid_id'))
+                if data['id'] in existing_ids and data['id']!=original_id:raise ValueError(tr('profiles_invalid_id'))
+                if not data['name'] or not data['source'] or not data['filename_regex']:raise ValueError(tr('profiles_invalid_fields'))
+                for key in ('filename_regex','product_regex','publisher_regex'):
+                    try:__import__('re').compile(data[key],__import__('re').I)
+                    except __import__('re').error as exc:
+                        field_key={'filename_regex':'profiles_field_filename_regex','product_regex':'profiles_field_product_regex','publisher_regex':'profiles_field_publisher_regex'}[key]
+                        raise ValueError(tr('profiles_invalid_regex',field=tr(field_key),exc=str(exc)))
+                updated={
+                    'id':data['id'],'name':data['name'],'filename_regex':data['filename_regex'],
+                    'product_regex':data['product_regex'],'publisher_regex':data['publisher_regex'],
+                    'arguments':data['arguments'].strip() or None,'source':data['source'],'note':data['note'],
+                }
+                result['profile']=updated;w.destroy()
+            except Exception as exc:messagebox.showerror(title,str(exc),parent=w)
+        footer=tk.Frame(w,bg=BG);footer.pack(fill='x',padx=22,pady=(14,18))
+        self.button(footer,tr('btn_cancel'),w.destroy).pack(side='left')
+        self.button(footer,tr('btn_save'),save,primary=True,height=38).pack(side='right')
+        w.bind('<Escape>',lambda e:w.destroy());w.bind('<Return>',lambda e:save())
+        self._center_dialog(w,min_width=700)
+        self.wait_window(w)
+        return result['profile']
+
+    def open_profiles_manager(self):
+        if self.busy:return
+        profiles=self._load_profiles_safe()
+        if profiles is None:return
+        w=tk.Toplevel(self);w.title(tr('profiles_window_title'));w.configure(bg=BG);w.transient(self);w.grab_set();self._style_dialog(w)
+        wrap=tk.Frame(w,bg=BG);wrap.pack(fill='both',expand=True,padx=24,pady=(20,0))
+        tk.Label(wrap,text=tr('profiles_window_title'),bg=BG,fg=TEXT,font=ui.font_tuple(self.fonts,'display',19,'bold')).pack(anchor='w')
+        tk.Label(wrap,text=tr('profiles_intro'),bg=BG,fg=MUTED,font=ui.font_tuple(self.fonts,'ui',10),justify='left',anchor='w',wraplength=860).pack(anchor='w',pady=(4,12))
+        frame,tree=self._tree_widget(wrap,('name','source','args','note'),(tr('profiles_col_name'),tr('profiles_col_source'),tr('profiles_col_arguments'),tr('profiles_col_note')),(210,115,220,300),height=12)
+        frame.pack(fill='both',expand=True)
+        footer=tk.Frame(w,bg=BG);footer.pack(side='bottom',fill='x',padx=24,pady=(12,16))
+        feedback=tk.StringVar(value='');tk.Label(wrap,textvariable=feedback,bg=BG,fg=MUTED,font=ui.font_tuple(self.fonts,'ui',9),anchor='w').pack(fill='x',pady=(6,0))
+        tree_map={}
+        def refresh_tree(select_id=None):
+            tree.delete(*tree.get_children());tree_map.clear()
+            try:current=perfis.load_profiles()
+            except Exception as exc:
+                messagebox.showerror(tr('profile_library_error_title'),str(exc),parent=w);return
+            custom_ids={p.get('id') for p in self._custom_profile_updates()}
+            for p in current:
+                iid=p['id'];tree_map[iid]=p
+                tree.insert('','end',iid=iid,values=(p.get('name',''),tr('profiles_source_custom' if p.get('id') in custom_ids else 'profiles_source_builtin'),str(p.get('arguments') or '—'),p.get('note','')))
+            if select_id and select_id in tree_map:tree.selection_set(select_id);tree.see(select_id)
+        def selected_profile():
+            sel=tree.selection()
+            if not sel:
+                messagebox.showinfo(tr('profiles_window_title'),tr('profiles_no_selection'),parent=w);return None
+            return tree_map.get(sel[0])
+        def save_updates(updates,message,select_id=None):
+            try:self._write_custom_profiles(updates)
+            except Exception as exc:
+                messagebox.showerror(tr('profiles_window_title'),str(exc),parent=w);return False
+            feedback.set(message);refresh_tree(select_id);return True
+        def new_profile():
+            existing={p['id'] for p in tree_map.values()}
+            profile=self._profile_editor_dialog({'filename_regex':'','product_regex':'','publisher_regex':'','arguments':'','source':'personalizado','note':''},tr('profiles_editor_title_new'),existing)
+            if not profile:return
+            updates=self._custom_profile_updates();updates=[u for u in updates if u.get('id')!=profile['id']]+[profile]
+            save_updates(updates,tr('profile_saved'),profile['id'])
+        def edit_profile():
+            p=selected_profile()
+            if not p:return
+            existing={x['id'] for x in tree_map.values()}
+            updated=self._profile_editor_dialog(dict(p),tr('profiles_editor_title_edit',name=p['name']),existing,original_id=p['id'])
+            if not updated:return
+            updates=self._custom_profile_updates();updates=[u for u in updates if u.get('id')!=updated['id']]+[updated]
+            save_updates(updates,tr('profile_saved'),updated['id'])
+        def duplicate_profile():
+            p=selected_profile()
+            if not p:return
+            existing={x['id'] for x in tree_map.values()}
+            base=dict(p);candidate=p['id']+'-copia';n=2
+            while candidate in existing:candidate=p['id']+f'-copia{n}';n+=1
+            base['id']=candidate;base['name']=p['name']+' (cópia)';base['source']='personalizado'
+            updated=self._profile_editor_dialog(base,tr('profiles_editor_title_dup',name=p['name']),existing)
+            if not updated:return
+            updates=self._custom_profile_updates();updates=[u for u in updates if u.get('id')!=updated['id']]+[updated]
+            save_updates(updates,tr('profile_saved'),updated['id'])
+        def delete_profile():
+            p=selected_profile()
+            if not p:return
+            updates=self._custom_profile_updates();custom_ids={u.get('id') for u in updates}
+            if p['id'] not in custom_ids:
+                messagebox.showinfo(tr('profiles_confirm_delete_title'),tr('profiles_builtin_delete'),parent=w);return
+            if not messagebox.askyesno(tr('profiles_confirm_delete_title'),tr('profiles_confirm_delete',name=p['name']),parent=w):return
+            save_updates([u for u in updates if u.get('id')!=p['id']],tr('profiles_btn_delete'),None)
+        def restore_profile():
+            p=selected_profile()
+            if not p:return
+            updates=self._custom_profile_updates();custom_ids={u.get('id') for u in updates}
+            if p['id'] not in custom_ids:
+                messagebox.showinfo(tr('profiles_restore_confirm_title'),tr('profiles_builtin_delete'),parent=w);return
+            if not messagebox.askyesno(tr('profiles_restore_confirm_title'),tr('profiles_restore_confirm',name=p['name']),parent=w):return
+            save_updates([u for u in updates if u.get('id')!=p['id']],tr('profiles_btn_restore'),None)
+        def import_profiles():
+            path=filedialog.askopenfilename(parent=w,title=tr('profiles_btn_import'),filetypes=[(tr('filetype_json'),'*.json')])
+            if not path:return
+            try:
+                data=json.loads(Path(path).read_text(encoding='utf-8'))
+                if not isinstance(data,list):raise ValueError('Lista JSON esperada.')
+                cleaned=[]
+                for item in data:
+                    if not isinstance(item,dict) or not all(isinstance(item.get(k),str) for k in ('id','name','filename_regex','product_regex','publisher_regex','source','note')):
+                        raise ValueError('Campos obrigatórios ausentes.')
+                    if not __import__('re').fullmatch(r'[a-z0-9][a-z0-9-]*',item['id']):raise ValueError('ID inválido: '+str(item.get('id')))
+                    for key in ('filename_regex','product_regex','publisher_regex'):__import__('re').compile(item[key],__import__('re').I)
+                    if item.get('arguments') is not None and not isinstance(item['arguments'],str):raise ValueError('Argumentos inválidos.')
+                    cleaned.append({k:item.get(k) for k in ('id','name','filename_regex','product_regex','publisher_regex','arguments','source','note')})
+            except Exception as exc:
+                messagebox.showerror(tr('profiles_window_title'),tr('profiles_import_invalid',exc=str(exc)),parent=w);return
+            updates=self._custom_profile_updates();by_id={u.get('id'):u for u in updates}
+            for item in cleaned:by_id[item['id']]=item
+            save_updates(list(by_id.values()),tr('profiles_imported',count=len(cleaned)))
+        def export_profiles():
+            path=filedialog.asksaveasfilename(parent=w,title=tr('profiles_btn_export'),initialfile='perfis-central-instalacao.json',defaultextension='.json',filetypes=[(tr('filetype_json'),'*.json')])
+            if not path:return
+            try:
+                write_json(Path(path),list(tree_map.values()))
+                messagebox.showinfo(tr('profiles_window_title'),tr('profiles_exported',path=path),parent=w)
+            except Exception as exc:messagebox.showerror(tr('profiles_window_title'),str(exc),parent=w)
+        actions=[(tr('profiles_btn_new'),new_profile,'soft'),(tr('profiles_btn_edit'),edit_profile,'secondary'),(tr('profiles_btn_duplicate'),duplicate_profile,'secondary'),(tr('profiles_btn_delete'),delete_profile,'secondary'),(tr('profiles_btn_restore'),restore_profile,'secondary'),(tr('profiles_btn_import'),import_profiles,'secondary'),(tr('profiles_btn_export'),export_profiles,'secondary')]
+        for text,cmd,kind in actions:
+            self.button(footer,text,cmd,kind=kind,height=32 if kind!='soft' else 36).pack(side='left',padx=(0,6))
+        self.button(footer,tr('btn_close'),w.destroy,primary=True,height=36).pack(side='right')
+        w.bind('<Escape>',lambda e:w.destroy())
+        refresh_tree()
+        tree.bind('<Double-1>',lambda e:edit_profile())
+        self._center_sized_dialog(w,1020,650)
+
+    # ---------- cadastro em lote e adicionar pasta ----------
+    def _draft_item(self,p):
+        ext=p.suffix.lower()
+        return dict(name=p.stem,source=str(p),selected=True,action='Extrair' if ext in ARCHIVES else 'Instalar',dest=str(self.base/p.stem),inner='',args='',silent=False,status=tr('status_ready_short'),portable='',desktop=False,startmenu=False,password='',description='',icon='',profile_id='',profile_name='',profile_source='',profile_note='',profile_applied=False)
+
+    def _add_paths(self,paths):
+        if self.busy:return
+        valid=[]
+        for p in paths:
+            p=Path(p)
+            if p.suffix.lower() not in ARCHIVES+('.exe','.msi'):
+                messagebox.showwarning(tr('msg_format_title'),tr('msg_format_unsupported',name=p.name));continue
+            valid.append(p)
+        if not valid:return
+        if len(valid)==1:
+            item=self._draft_item(valid[0]);self.items.append(item);self.active=len(self.items)-1
+            self.save();self.refresh()
+            if not self.edit():
+                for pos,current in enumerate(self.items):
+                    if current is item:self.items.pop(pos);break
+                self.active=None;self.save();self.refresh()
+            return
+        drafts=[self._draft_item(p) for p in valid];meta={}
+        exe=[(i,item) for i,item in enumerate(drafts) if Path(item['source']).suffix.lower()=='.exe']
+        for step,(i,item) in enumerate(exe,1):
+            try:
+                self.info.set(tr('batch_scanning',current=step,total=len(exe)));self.update_idletasks()
+            except tk.TclError:pass
+            try:hit=self._detect_batch_profile(item)
+            except Exception:hit=None
+            if hit:meta[i]=hit
+        self.info.set(tr('status_ready'))
+        self._show_batch_dialog(drafts,meta)
+
+    def _show_batch_dialog(self,drafts,meta):
+        w=tk.Toplevel(self);w.title(tr('batch_title'));w.configure(bg=BG);w.transient(self);w.grab_set();self._style_dialog(w)
+        wrap=tk.Frame(w,bg=BG);wrap.pack(fill='both',expand=True,padx=24,pady=(20,0))
+        tk.Label(wrap,text=tr('batch_title'),bg=BG,fg=TEXT,font=ui.font_tuple(self.fonts,'display',19,'bold')).pack(anchor='w')
+        tk.Label(wrap,text=tr('batch_summary',count=len(drafts)),bg=BG,fg=MUTED,font=ui.font_tuple(self.fonts,'ui',10)).pack(anchor='w',pady=(4,12))
+        frame,tree=self._tree_widget(wrap,('name','type','profile','action'),(tr('batch_col_name'),tr('batch_col_type'),tr('batch_col_profile'),tr('batch_col_action')),(350,90,260,170),height=12)
+        frame.pack(fill='both',expand=True)
+        for i,item in enumerate(drafts):
+            hit=meta.get(i);profile_name=hit['profile']['name'] if hit else tr('batch_profile_none')
+            tree.insert('','end',iid=str(i),values=(Path(item['source']).name,Path(item['source']).suffix.upper().lstrip('.'),profile_name,action_label(item['action'])))
+        apply_var=tk.BooleanVar(value=bool(meta))
+        if meta:
+            ui.RoundCheck(wrap,apply_var,text=tr('batch_apply_profiles'),tokens=THEME,font=ui.font_tuple(self.fonts,'ui',10),bg=BG,size=18).pack(anchor='w',pady=(10,2))
+        tk.Label(wrap,text=tr('batch_note'),bg=BG,fg=MUTED,font=ui.font_tuple(self.fonts,'ui',9),justify='left',anchor='w',wraplength=820).pack(anchor='w',pady=(8,0))
+        result={'mode':None,'apply':False}
+        def finish(mode):
+            result['mode']=mode;result['apply']=bool(apply_var.get()) if meta else False;w.destroy()
+        footer=tk.Frame(w,bg=BG);footer.pack(side='bottom',fill='x',padx=24,pady=(12,18))
+        self.button(footer,tr('btn_cancel'),w.destroy).pack(side='left')
+        self.button(footer,tr('batch_btn_add'),lambda:finish('add'),primary=True,height=38).pack(side='right')
+        self.button(footer,tr('batch_btn_later'),lambda:finish('later'),height=38).pack(side='right',padx=(0,10))
+        self.button(footer,tr('batch_btn_review'),lambda:finish('review'),height=38).pack(side='right',padx=(0,10))
+        w.bind('<Escape>',lambda e:w.destroy())
+        self._center_sized_dialog(w,940,610)
+        self.wait_window(w)
+        if result['mode']=='add':
+            for i,item in enumerate(drafts):
+                hit=meta.get(i)
+                if result['apply'] and hit:self._apply_batch_profile(item,hit)
+                self.items.append(item)
+            self.active=len(self.items)-1;self.save();self.refresh()
+            self._set_status(tr('batch_added',count=len(drafts)))
+        elif result['mode']=='later':
+            for item in drafts:self.items.append(item)
+            self.active=len(self.items)-1;self.save();self.refresh()
+            self._set_status(tr('batch_added',count=len(drafts)))
+        elif result['mode']=='review':
+            added=0
+            for i,item in enumerate(drafts):
+                hit=meta.get(i)
+                if hit:self._apply_batch_profile(item,hit)
+                self.items.append(item);self.active=len(self.items)-1;self.save();self.refresh()
+                saved=self.edit()
+                if saved:added+=1
+                else:
+                    for pos,current in enumerate(self.items):
+                        if current is item:self.items.pop(pos);break
+                    self.active=None;self.save();self.refresh()
+            if added:self._set_status(tr('batch_added',count=added))
+
+    # ---------- configuração unificada Básico/Avançado ----------
+    def edit(self):
+        if self.busy:return False
+        item=self._current_item()
+        if item is None:
+            messagebox.showinfo(tr('msg_select_item_title'),tr('msg_select_item'));return False
+        return self._open_item_editor(item)
+
+    def _open_item_editor(self,item):
+        tokens=THEME;fonts=self.fonts
+        w=tk.Toplevel(self);w.title(tr('msg_edit_window',name=item.get('name','')));w.configure(bg=BG);w.transient(self);w.grab_set();self._style_dialog(w)
+        w.minsize(820,560)
+        header=tk.Frame(w,bg=BG);header.pack(fill='x',padx=24,pady=(20,8))
+        tk.Label(header,text=tr('msg_edit_title'),bg=BG,fg=TEXT,font=ui.font_tuple(fonts,'display',19,'bold')).pack(anchor='w')
+        tk.Label(header,text=tr('edit_subtitle'),bg=BG,fg=MUTED,font=ui.font_tuple(fonts,'ui',10)).pack(anchor='w',pady=(3,0))
+        footer=tk.Frame(w,bg=BG);footer.pack(side='bottom',fill='x',padx=24,pady=(10,16))
+        outer=tk.Frame(w,bg=BG);outer.pack(fill='both',expand=True,padx=18,pady=(2,0))
+        canvas=tk.Canvas(outer,bg=BG,highlightthickness=0);scroll=ttk.Scrollbar(outer,command=canvas.yview)
+        canvas.configure(yscrollcommand=scroll.set);scroll.pack(side='right',fill='y');canvas.pack(side='left',fill='both',expand=True)
+        body=tk.Frame(canvas,bg=BG);window=canvas.create_window((0,0),window=body,anchor='nw')
+        body.bind('<Configure>',lambda e:canvas.configure(scrollregion=canvas.bbox('all')))
+        canvas.bind('<Configure>',lambda e:canvas.itemconfigure(window,width=e.width))
+        def wheel(e):canvas.yview_scroll(-int(e.delta/120),'units');return 'break'
+        w.bind('<MouseWheel>',wheel)
+        ext=Path(str(item.get('source',''))).suffix.lower()
+        name=tk.StringVar(value=str(item.get('name','')))
+        description=tk.StringVar(value=str(item.get('description','')))
+        source=tk.StringVar(value=str(item.get('source','')))
+        current_action=item.get('action','Instalar')
+        action_var=tk.StringVar(value=action_label(current_action if current_action in ACTIONS else 'Instalar'))
+        action_choices=[action_label(a) for a in ACTIONS]
+        dest=tk.StringVar(value=str(item.get('dest','')))
+        args=tk.StringVar(value=str(item.get('args','')))
+        silent=tk.BooleanVar(value=bool(item.get('silent',ext=='.msi')))
+        inner=tk.StringVar(value=str(item.get('inner','')))
+        portable=tk.StringVar(value=str(item.get('portable','')))
+        password=tk.StringVar(value=str(item.get('password','')))
+        icon=tk.StringVar(value=str(item.get('icon','')))
+        desktop=tk.BooleanVar(value=bool(item.get('desktop',False)))
+        startmenu=tk.BooleanVar(value=bool(item.get('startmenu',False)))
+        show_adv=tk.BooleanVar(value=self.interface_mode=='advanced')
+        profile_state={k:item.get(k,'') or '' for k in ('profile_id','profile_name','profile_source','profile_note','profile_applied')}
+        if not isinstance(profile_state.get('profile_applied'),bool):profile_state['profile_applied']=False
+        basic=tk.Frame(body,bg=BG);basic.pack(fill='x',padx=14,pady=(4,0));basic.columnconfigure(1,weight=1)
+        def label(parent,text,row):
+            tk.Label(parent,text=text,bg=BG,fg=MUTED,font=ui.font_tuple(fonts,'ui',10)).grid(row=row,column=0,sticky='w',padx=(0,12),pady=6)
+        def entry(parent,var,row,show=''):
+            widget=ttk.Entry(parent,textvariable=var,show=show);widget.grid(row=row,column=1,sticky='ew',pady=6,padx=(0,8));return widget
+        def button(parent,text,cmd,row,padx=(8,0)):
+            widget=self.button(parent,text,cmd,height=32);widget.grid(row=row,column=2,sticky='w',padx=padx,pady=4);return widget
+        label(basic,tr('field_name'),0);entry(basic,name,0)
+        label(basic,tr('field_description'),1);entry(basic,description,1)
+        label(basic,tr('field_source'),2);source_entry=entry(basic,source,2)
+        label(basic,tr('field_action'),3)
+        action_entry=ttk.Combobox(basic,textvariable=action_var,values=action_choices,state='readonly');action_entry.grid(row=3,column=1,sticky='ew',pady=6,padx=(0,8))
+        label(basic,tr('field_dest'),4);dest_entry=entry(basic,dest,4)
+        args_label=tk.Label(basic,text=tr('field_args_exe'),bg=BG,fg=MUTED,font=ui.font_tuple(fonts,'ui',10));args_label.grid(row=5,column=0,sticky='w',padx=(0,12),pady=6)
+        args_entry=ttk.Entry(basic,textvariable=args);args_entry.grid(row=5,column=1,sticky='ew',pady=6,padx=(0,8))
+        silent_check=ui.RoundCheck(basic,silent,text=tr('field_silent'),tokens=tokens,font=ui.font_tuple(fonts,'ui',10),bg=BG,size=18)
+        silent_check.grid(row=6,column=0,columnspan=3,sticky='w',pady=6,padx=(0,10))
+        profile_text=tk.StringVar(value='')
+        profile_note=tk.Label(basic,textvariable=profile_text,bg=BG,fg=MUTED,font=ui.font_tuple(fonts,'ui',9),justify='left',anchor='w',wraplength=790)
+        profile_note.grid(row=7,column=0,columnspan=3,sticky='w',pady=(2,6),padx=(0,8))
+        advanced=tk.Frame(body,bg=BG);advanced.columnconfigure(1,weight=1)
+        label(advanced,tr('field_inner'),0);entry(advanced,inner,0)
+        label(advanced,tr('field_portable'),1);portable_entry=entry(advanced,portable,1)
+        label(advanced,tr('field_password'),2);password_entry=entry(advanced,password,2,show='*')
+        show_pw=tk.BooleanVar(value=False)
+        ui.RoundCheck(advanced,show_pw,command=lambda:password_entry.configure(show='' if show_pw.get() else '*'),tokens=tokens,font=ui.font_tuple(fonts,'ui',10),text=tr('field_show_password'),bg=BG,size=18).grid(row=2,column=2,sticky='w',padx=(4,0),pady=4)
+        label(advanced,tr('field_icon'),3);icon_entry=entry(advanced,icon,3)
+        portable_btn=None;icon_btn=None
+        def pick_source():
+            path=filedialog.askopenfilename(parent=w,filetypes=[('Instaladores e compactados','*.exe *.msi *.zip *.7z *.rar *.tar *.gz *.bz2 *.xz'),('Todos','*.*')])
+            if not path:return
+            source.set(path)
+            if not name.get().strip():name.set(Path(path).stem)
+            if not dest.get().strip():dest.set(str(self.base/Path(path).stem))
+            refresh_kind()
+        def pick_dest():
+            path=filedialog.askdirectory(parent=w,initialdir=dest.get() or str(self.base))
+            if path:dest.set(path)
+        def pick_exe():
+            path=filedialog.askopenfilename(parent=w,initialdir=dest.get(),filetypes=[('Executável','*.exe')])
+            if not path:return
+            try:portable.set(str(Path(path).resolve().relative_to(Path(dest.get()).resolve())))
+            except ValueError:messagebox.showerror(tr('msg_edit_title_error'),tr('msg_portable_error'),parent=w)
+        def pick_icon():
+            if Image is None:return messagebox.showinfo(tr('msg_edit_title_error'),tr('msg_pillow_info'),parent=w)
+            path=filedialog.askopenfilename(parent=w,filetypes=[('Imagens','*.png *.jpg *.jpeg')])
+            if path:icon.set(path)
+        button(basic,tr('btn_choose'),pick_source,2);button(basic,tr('btn_choose'),pick_dest,4)
+        suggest_btn=self.button(basic,tr('btn_suggest_profile'),lambda:suggest_profile(),height=32)
+        suggest_btn.grid(row=5,column=2,sticky='w',padx=(8,0),pady=4)
+        def profile_status():
+            if profile_state.get('profile_name'):
+                return tr('profile_status_applied',name=profile_state['profile_name'],note=profile_state.get('profile_note') or profile_state.get('profile_source',''))
+            current_ext=Path(source.get()).suffix.lower()
+            if current_ext=='.msi':return tr('profile_status_msi')
+            if current_ext=='.exe':return tr('profile_status_manual')
+            return tr('profile_status_archive')
+        def refresh_kind():
+            current_ext=Path(source.get()).suffix.lower()
+            if current_ext=='.msi':
+                args_label.configure(text=tr('field_args_msi'));silent_check.grid();suggest_btn.grid_remove()
+            elif current_ext=='.exe':
+                args_label.configure(text=tr('field_args_exe'));silent_check.grid_remove();suggest_btn.grid()
+            else:
+                args_label.configure(text=tr('field_args_exe'));silent_check.grid_remove();suggest_btn.grid_remove()
+            profile_text.set(profile_status())
+        def suggest_profile():
+            probe=dict(item)
+            probe.update(name=name.get().strip(),description=description.get().strip(),source=source.get().strip(),args=args.get())
+            outcome=self._profile_suggestion(probe,parent=w)
+            if outcome=='applied':
+                args.set(probe.get('args',''))
+                for key in ('profile_id','profile_name','profile_source','profile_note','profile_applied'):profile_state[key]=probe.get(key,'')
+                refresh_kind()
+            elif outcome=='manual':
+                profile_text.set(profile_status())
+        def toggle_adv():
+            show_adv.set(not show_adv.get())
+            if show_adv.get():
+                advanced.pack(fill='x',padx=14,pady=(4,10));adv_btn.configure(text=tr('btn_hide_advanced'))
+            else:
+                advanced.pack_forget();adv_btn.configure(text=tr('btn_show_advanced'))
+            self._center_sized_dialog(w,960,860 if show_adv.get() else 660)
+        adv_btn=self.button(basic,tr('btn_hide_advanced' if show_adv.get() else 'btn_show_advanced'),toggle_adv,kind='secondary',height=32)
+        adv_btn.grid(row=8,column=0,columnspan=3,sticky='w',pady=(4,6))
+        portable_btn=button(advanced,tr('btn_choose_exe'),pick_exe,1)
+        iconbar=tk.Frame(advanced,bg=BG);iconbar.grid(row=3,column=2,sticky='w',padx=(8,0),pady=4)
+        self.button(iconbar,tr('btn_choose'),pick_icon,height=32).pack(side='left')
+        self.button(iconbar,tr('btn_clear'),lambda:icon.set(''),kind='ghost',height=32).pack(side='left',padx=(4,0))
+        ui.RoundCheck(advanced,desktop,tokens=tokens,font=ui.font_tuple(fonts,'ui',10),text=tr('field_desktop'),bg=BG,size=19).grid(row=4,column=0,columnspan=3,padx=(0,10),sticky='w',pady=6)
+        ui.RoundCheck(advanced,startmenu,tokens=tokens,font=ui.font_tuple(fonts,'ui',10),text=tr('field_startmenu'),bg=BG,size=19).grid(row=5,column=0,columnspan=3,padx=(0,10),sticky='w',pady=6)
+        hint=tk.Frame(advanced,bg=tokens['surface'],highlightthickness=1,highlightbackground=BORDER)
+        hint.grid(row=6,column=0,columnspan=3,sticky='ew',pady=(10,6),padx=(0,8))
+        tk.Frame(hint,bg=BLUE,width=3).pack(side='left',fill='y')
+        tk.Label(hint,text=tr('field_hint'),bg=tokens['surface'],fg=MUTED,font=ui.font_tuple(fonts,'ui',9),justify='left',anchor='w',wraplength=740,padx=12,pady=8).pack(side='left',fill='x',expand=True)
+        refresh_kind()
+        if show_adv.get():advanced.pack(fill='x',padx=14,pady=(4,10))
+        result={'saved':False}
+        def accept():
+            try:
+                canonical=next((a for a in ACTIONS if action_label(a)==action_var.get()),item.get('action','Instalar'))
+                data={'name':name.get().strip(),'description':description.get().strip(),'source':source.get().strip(),'action':canonical,'dest':dest.get().strip(),'inner':inner.get().strip(),'args':args.get().strip(),'portable':portable.get().strip(),'icon':icon.get().strip()}
+                if not data['name'] or not Path(data['source']).is_file():raise ValueError(tr('msg_edit_invalid'))
+                if Path(data['source']).suffix.lower() not in ARCHIVES+('.exe','.msi'):raise ValueError(tr('msg_edit_format'))
+                if data['action'] not in ACTIONS:raise ValueError(tr('msg_edit_action'))
+                if data['action']!='Instalar' and not data['dest']:raise ValueError(tr('msg_edit_dest_required'))
+                if data['action']=='Extrair e instalar':internal(data['dest'],data['inner'])
+                if desktop.get() or startmenu.get():
+                    if data['action']=='Instalar':raise ValueError(tr('msg_edit_shortcut_install'))
+                    if internal(data['dest'],data['portable']).suffix.lower()!='.exe':raise ValueError(tr('msg_edit_portable_exe'))
+                if data['icon'] and data['icon']!=item.get('icon',''):
+                    if Image is None:raise ValueError(tr('msg_edit_pillow'))
+                    with Image.open(data['icon']) as im:
+                        if im.format not in ('PNG','JPEG'):raise ValueError(tr('msg_edit_image_format'))
+                        normalized=ImageOps.exif_transpose(im).convert('RGBA');normalized.thumbnail((256,256),Image.Resampling.LANCZOS)
+                        owned=ICONS/(uuid.uuid4().hex+'.png');normalized.save(owned)
+                    data['icon']=str(owned)
+                data['password']=password.get()
+                item.update(data,silent=silent.get(),desktop=desktop.get(),startmenu=startmenu.get(),status=tr('status_ready_short'))
+                item.update(profile_state)
+                self.save();self.refresh()
+                self._set_status(tr('msg_item_saved',name=self._short_name(data['name'])))
+                result['saved']=True;w.destroy()
+            except Exception as exc:messagebox.showerror(tr('msg_edit_title_error'),str(exc),parent=w)
+        self.button(footer,tr('btn_cancel'),w.destroy).pack(side='left')
+        self.button(footer,tr('btn_save'),accept,primary=True,height=38).pack(side='right')
+        w.bind('<Escape>',lambda e:w.destroy())
+        self._center_sized_dialog(w,960,860 if show_adv.get() else 660)
+        self.wait_window(w)
+        return result['saved']
+
+    # ---------- simulação, histórico, logs, backups, kits, catálogos, relatório e atualizações ----------
+    def simulate_selected(self):
+        if self.busy:return
+        jobs=[(n,dict(i)) for n,i in enumerate(self.items) if i.get('selected')]
+        if not jobs:
+            messagebox.showinfo(tr('simulate_window_title'),tr('simulate_empty'));return
+        previews=services.simulate_jobs(jobs,tr,LOGS)
+        blocks=[]
+        for preview in previews:
+            blocks.append(preview['header'])
+            blocks.extend('    '+line for line in preview['lines'])
+            blocks.append('')
+        text='\n'.join(blocks).rstrip()
+        try:
+            stamp=datetime.datetime.now().strftime('[%H:%M:%S] ')
+            block=stamp+tr('simulate_log_header')+'\n'+text+'\n'
+            with self.logfile.open('a',encoding='utf-8') as handle:handle.write(block)
+            self._log_lines.append(block)
+            self.log.configure(state='normal');self.log.insert('end',block);self.log.see('end');self.log.configure(state='disabled')
+        except (OSError,tk.TclError):pass
+        w=tk.Toplevel(self);w.title(tr('simulate_window_title'));w.configure(bg=BG);w.transient(self);w.grab_set();self._style_dialog(w)
+        wrap=tk.Frame(w,bg=BG);wrap.pack(fill='both',expand=True,padx=24,pady=(20,0))
+        tk.Label(wrap,text=tr('simulate_title'),bg=BG,fg=TEXT,font=ui.font_tuple(self.fonts,'display',18,'bold')).pack(anchor='w')
+        tk.Label(wrap,text=tr('simulate_intro'),bg=BG,fg=MUTED,font=ui.font_tuple(self.fonts,'ui',10),justify='left',anchor='w',wraplength=860).pack(anchor='w',pady=(4,10))
+        text_frame=tk.Frame(wrap,bg=BG);text_frame.pack(fill='both',expand=True)
+        viewer=tk.Text(text_frame,wrap='word',bg=THEME['log_bg'],fg=THEME['log_fg'],insertbackground=THEME['log_fg'],relief='flat',padx=14,pady=12,font=ui.font_tuple(self.fonts,'mono',9),height=16)
+        sb=ttk.Scrollbar(text_frame,orient='vertical',command=viewer.yview,style='Log.Vertical.TScrollbar');viewer.configure(yscrollcommand=sb.set);sb.pack(side='right',fill='y');viewer.pack(side='left',fill='both',expand=True)
+        viewer.insert('1.0',text);viewer.configure(state='disabled')
+        footer=tk.Frame(w,bg=BG);footer.pack(side='bottom',fill='x',padx=24,pady=(12,18))
+        self.button(footer,tr('btn_close'),w.destroy).pack(side='left')
+        def copy_preview():
+            self._copy_to_clipboard(text);self._set_status(tr('simulate_copied'))
+        self.button(footer,tr('simulate_btn_copy'),copy_preview,primary=True,height=38).pack(side='right')
+        w.bind('<Escape>',lambda e:w.destroy())
+        self._center_sized_dialog(w,960,660)
+
+    def open_history(self):
+        if self.busy:return
+        records=load_history();row_map={}
+        w=tk.Toplevel(self);w.title(tr('history_window_title'));w.configure(bg=BG);w.transient(self);w.grab_set();self._style_dialog(w)
+        wrap=tk.Frame(w,bg=BG);wrap.pack(fill='both',expand=True,padx=24,pady=(20,0))
+        tk.Label(wrap,text=tr('history_window_title'),bg=BG,fg=TEXT,font=ui.font_tuple(self.fonts,'display',19,'bold')).pack(anchor='w')
+        tk.Label(wrap,text=tr('history_intro'),bg=BG,fg=MUTED,font=ui.font_tuple(self.fonts,'ui',10),justify='left',anchor='w',wraplength=920).pack(anchor='w',pady=(4,10))
+        filter_row=tk.Frame(wrap,bg=BG);filter_row.pack(fill='x',pady=(0,8))
+        tk.Label(filter_row,text=tr('history_filter_label'),bg=BG,fg=MUTED,font=ui.font_tuple(self.fonts,'ui',9)).pack(side='left',padx=(0,6))
+        filter_codes=['all','success','error'];filter_labels=[tr('history_filter_all'),tr('history_filter_success'),tr('history_filter_error')]
+        filter_var=tk.StringVar(value=filter_labels[0])
+        combo=ttk.Combobox(filter_row,textvariable=filter_var,values=filter_labels,state='readonly',width=14);combo.pack(side='left')
+        feedback=tk.StringVar(value='')
+        tk.Label(filter_row,textvariable=feedback,bg=BG,fg=MUTED,font=ui.font_tuple(self.fonts,'ui',9),anchor='w').pack(side='left',padx=(14,0))
+        frame,tree=self._tree_widget(wrap,('when','item','action','result','duration','code','log'),(tr('history_col_when'),tr('history_col_item'),tr('history_col_action'),tr('history_col_result'),tr('history_col_duration'),tr('history_col_code'),tr('history_col_log')),(145,200,130,140,80,75,210),height=13)
+        tree.tag_configure('error',foreground=THEME['error'])
+        tree.tag_configure('success',foreground=THEME['success'])
+        tree.tag_configure('warning',foreground=THEME['warning'])
+        frame.pack(fill='both',expand=True)
+        def status_text(status):
+            return tr('history_status_'+status) if status in ('success','warning','error') else str(status or '')
+        def refresh_history(select=None):
+            tree.delete(*tree.get_children());row_map.clear()
+            wanted=filter_codes[filter_labels.index(filter_var.get())] if filter_var.get() in filter_labels else 'all'
+            for record in reversed(records):
+                status=str(record.get('status',''))
+                if wanted=='success' and status not in ('success','warning'):continue
+                if wanted=='error' and status!='error':continue
+                iid=str(len(row_map));row_map[iid]=record
+                when=str(record.get('timestamp','')).replace('T',' ')[:19]
+                tree.insert('','end',iid=iid,values=(when,record.get('name',''),action_label(record.get('action','')),status_text(status),services.format_duration(record.get('duration',0)),str(record.get('exit_code')) if record.get('exit_code') is not None else '—',Path(str(record.get('logfile',''))).name if record.get('logfile') else '—'),tags=(status,))
+            children=tree.get_children()
+            if children:
+                target=select if select in children else children[0];tree.selection_set(target);tree.see(target)
+            else:feedback.set(tr('history_empty'))
+        def selected_record():
+            sel=tree.selection()
+            if not sel:
+                messagebox.showinfo(tr('history_window_title'),tr('history_no_selection'),parent=w);return None
+            return row_map.get(sel[0])
+        def record_text(record):
+            status=str(record.get('status',''))
+            return '\n'.join([
+                tr('history_col_when')+': '+str(record.get('timestamp','')),
+                tr('history_col_item')+': '+str(record.get('name','')),
+                tr('history_col_action')+': '+action_label(record.get('action','')),
+                tr('history_col_result')+': '+status_text(status),
+                tr('history_col_duration')+': '+services.format_duration(record.get('duration',0)),
+                tr('history_col_code')+': '+str(record.get('exit_code') if record.get('exit_code') is not None else '—'),
+                tr('history_col_log')+': '+str(record.get('logfile','')),
+                tr('report_col_source')+': '+str(record.get('source','')),
+                tr('report_col_message')+': '+str(record.get('message','')),
+            ])
+        def open_log():
+            record=selected_record()
+            if not record:return
+            path=str(record.get('logfile',''))
+            if path and Path(path).is_file():self.open_log_viewer(path)
+            else:messagebox.showinfo(tr('log_viewer_title'),tr('log_viewer_empty'),parent=w)
+        def copy_details():
+            record=selected_record()
+            if not record:return
+            self._copy_to_clipboard(record_text(record));feedback.set(tr('history_copied'));self._set_status(tr('history_copied'))
+        def clear_history():
+            if not messagebox.askyesno(tr('history_clear_title'),tr('history_clear_confirm'),parent=w):return
+            save_history([]);records.clear();self._run_failed_keys=set();refresh_history();feedback.set(tr('history_cleared'));self._set_status(tr('history_cleared'))
+        def retry_from_history():
+            w.destroy();self.retry_failed()
+        def export_from_history():
+            self.export_report(parent=w)
+        filter_var.trace_add('write',lambda *a:refresh_history())
+        combo.bind('<<ComboboxSelected>>',lambda e:refresh_history())
+        tree.bind('<<TreeviewSelect>>',lambda e:feedback.set(''))
+        footer=tk.Frame(w,bg=BG);footer.pack(side='bottom',fill='x',padx=24,pady=(12,16))
+        for text,cmd,kind,height in [(tr('history_btn_open_log'),open_log,'soft',34),(tr('history_btn_retry'),retry_from_history,'secondary',34),(tr('history_btn_export_report'),export_from_history,'secondary',34),(tr('history_btn_copy'),copy_details,'secondary',34),(tr('history_btn_clear'),clear_history,'secondary',34)]:
+            self.button(footer,text,cmd,kind=kind,height=height).pack(side='left',padx=(0,6))
+        self.button(footer,tr('btn_close'),w.destroy,primary=True,height=36).pack(side='right')
+        w.bind('<Escape>',lambda e:w.destroy())
+        refresh_history()
+        self._center_sized_dialog(w,1080,660)
+
+    def retry_failed(self):
+        if self.busy:return
+        keys=set(self._run_failed_keys)
+        history=load_history()
+        if not keys:
+            latest_run=None
+            for record in reversed(history):
+                if record.get('status')=='error':latest_run=record.get('run_id');break
+            if latest_run:
+                keys={(str(r.get('name','')),str(r.get('source',''))) for r in history if r.get('run_id')==latest_run and r.get('status')=='error'}
+        matches=[i for i,item in enumerate(self.items) if (str(item.get('name','')),str(item.get('source',''))) in keys]
+        if not matches:
+            messagebox.showinfo(tr('history_window_title'),tr('history_retry_none'));return
+        for item in self.items:item['selected']=False
+        for i in matches:self.items[i]['selected']=True
+        self.save();self.refresh();self._set_status(tr('history_retry_starting'))
+        self.start()
+
+    def export_report(self,parent=None):
+        parent=parent or self
+        records=load_history()
+        if not records:
+            messagebox.showinfo(tr('history_window_title'),tr('report_no_history'),parent=parent);return
+        stamp=datetime.datetime.now().strftime('%Y%m%d-%H%M%S')
+        path=filedialog.asksaveasfilename(parent=parent,title=tr('dlg_report_save_title'),initialfile=f'relatorio-central-{stamp}.html',defaultextension='.html',filetypes=[(tr('report_format_html'),'*.html'),(tr('report_format_md'),'*.md'),(tr('report_format_json'),'*.json')])
+        if not path:return
+        target=Path(path);suffix=target.suffix.lower()
+        fmt='json' if suffix=='.json' else 'md' if suffix in ('.md','.markdown') else 'html'
+        try:
+            content=services.build_report(records,fmt,tr,VERSION)
+            target.parent.mkdir(parents=True,exist_ok=True);target.write_text(content,encoding='utf-8')
+        except Exception as exc:
+            messagebox.showerror(tr('history_window_title'),tr('report_error',exc=str(exc)),parent=parent);return
+        self._set_status(tr('report_saved',path=str(target)))
+        messagebox.showinfo(tr('history_window_title'),tr('report_saved',path=str(target)),parent=parent)
+
+    def _latest_log_path(self):
+        try:
+            files=[p for p in LOGS.glob('*.log') if p.is_file()]
+            if files:return max(files,key=lambda p:p.stat().st_mtime)
+        except OSError:pass
+        return self.logfile if self.logfile.exists() else None
+
+    def open_log_viewer(self,path=None):
+        previous=self.grab_current()
+        if path is None:path=self._latest_log_path()
+        if path is None:
+            messagebox.showinfo(tr('log_viewer_title'),tr('log_viewer_empty'));return
+        path=Path(path)
+        if not path.is_file():
+            messagebox.showinfo(tr('log_viewer_title'),tr('log_viewer_empty'));return
+        try:content=path.read_text(encoding='utf-8',errors='replace')
+        except OSError as exc:
+            messagebox.showerror(tr('log_viewer_title'),str(exc));return
+        w=tk.Toplevel(self);w.title(tr('log_viewer_title'));w.configure(bg=BG);w.transient(self);w.grab_set();self._style_dialog(w)
+        wrap=tk.Frame(w,bg=BG);wrap.pack(fill='both',expand=True,padx=24,pady=(20,0))
+        tk.Label(wrap,text=tr('log_viewer_title'),bg=BG,fg=TEXT,font=ui.font_tuple(self.fonts,'display',19,'bold')).pack(anchor='w')
+        tk.Label(wrap,text=tr('log_viewer_file',name=path.name),bg=BG,fg=MUTED,font=ui.font_tuple(self.fonts,'ui',10)).pack(anchor='w',pady=(3,10))
+        search_row=tk.Frame(wrap,bg=BG);search_row.pack(fill='x',pady=(0,8))
+        tk.Label(search_row,text=tr('log_viewer_search_label'),bg=BG,fg=MUTED,font=ui.font_tuple(self.fonts,'ui',9)).pack(side='left',padx=(0,6))
+        search_var=tk.StringVar()
+        search_entry=ttk.Entry(search_row,textvariable=search_var,width=34);search_entry.pack(side='left',fill='x',expand=True)
+        button_find=self.button(search_row,tr('log_viewer_search_next'),lambda:search_next(),height=32);button_find.pack(side='left',padx=(8,0))
+        feedback=tk.StringVar(value='')
+        tk.Label(wrap,textvariable=feedback,bg=BG,fg=MUTED,font=ui.font_tuple(self.fonts,'ui',9),anchor='w').pack(fill='x',pady=(0,4))
+        text_frame=tk.Frame(wrap,bg=BG);text_frame.pack(fill='both',expand=True)
+        viewer=tk.Text(text_frame,wrap='word',bg=THEME['log_bg'],fg=THEME['log_fg'],insertbackground=THEME['log_fg'],relief='flat',padx=14,pady=12,font=ui.font_tuple(self.fonts,'mono',9))
+        viewer.tag_configure('search',background=THEME['accent'],foreground=THEME['on_accent'])
+        sb=ttk.Scrollbar(text_frame,orient='vertical',command=viewer.yview,style='Log.Vertical.TScrollbar');viewer.configure(yscrollcommand=sb.set);sb.pack(side='right',fill='y');viewer.pack(side='left',fill='both',expand=True)
+        viewer.insert('1.0',content if content else tr('log_viewer_empty'));viewer.configure(state='disabled')
+        search_state={'last':'1.0','query':''}
+        def search_next(event=None):
+            query=search_var.get().strip()
+            if not query:
+                feedback.set('');return 'break'
+            if search_state['query']!=query:
+                search_state['query']=query;search_state['last']='1.0'
+            viewer.tag_remove('search','1.0','end')
+            start=search_state['last']
+            pos=viewer.search(query,start,stopindex='end',nocase=True)
+            if not pos and start!='1.0':pos=viewer.search(query,'1.0',stopindex='end',nocase=True)
+            if not pos:
+                feedback.set(tr('log_viewer_search_none'));return 'break'
+            end=viewer.index(f'{pos}+{len(query)}c')
+            viewer.tag_add('search',pos,end);viewer.see(pos);viewer.see(end)
+            search_state['last']=end
+            feedback.set('');return 'break'
+        search_entry.bind('<Return>',search_next)
+        def copy_all():
+            self._copy_to_clipboard(content);feedback.set(tr('log_viewer_copied'));self._set_status(tr('log_viewer_copied'))
+        def save_as():
+            target_path=filedialog.asksaveasfilename(parent=w,title=tr('log_viewer_save'),initialfile=path.name,defaultextension='.log',filetypes=[('Log','*.log'),('Texto','*.txt'),('Todos','*.*')])
+            if not target_path:return
+            try:Path(target_path).write_text(content,encoding='utf-8')
+            except OSError as exc:
+                messagebox.showerror(tr('log_viewer_title'),str(exc),parent=w);return
+            feedback.set(tr('log_viewer_saved',path=target_path));self._set_status(tr('log_viewer_saved',path=target_path))
+        footer=tk.Frame(w,bg=BG);footer.pack(side='bottom',fill='x',padx=24,pady=(12,16))
+        self.button(footer,tr('log_viewer_copy'),copy_all,kind='soft',height=36).pack(side='left')
+        self.button(footer,tr('log_viewer_save'),save_as,kind='secondary',height=36).pack(side='left',padx=(8,0))
+        self.button(footer,tr('btn_open_folder'),lambda:self._open_folder(path.parent),kind='secondary',height=36).pack(side='left',padx=(8,0))
+        self.button(footer,tr('btn_close'),w.destroy,primary=True,height=36).pack(side='right')
+        w.bind('<Escape>',lambda e:w.destroy())
+        self._center_sized_dialog(w,1040,700)
+        self.wait_window(w)
+        if previous is not None and previous.winfo_exists():previous.grab_set()
+
+    def _create_labeled_backup(self):
+        if self.busy:return
+        label=self._prompt_text(tr('backups_manual_title'),tr('backups_manual_prompt'),'backup')
+        if label is None:return
+        slug='-'.join(re.findall(r'[a-z0-9]+',self._norm_search(label)))[:40] or 'backup'
+        stamp=datetime.datetime.now().strftime('%Y%m%d-%H%M%S-%f')
+        try:
+            BACKUPS.mkdir(parents=True,exist_ok=True)
+            target=BACKUPS/f'catalogo-{stamp}-manual-{slug}.json'
+            write_json(target,self.items)
+        except Exception as exc:
+            messagebox.showerror(tr('backups_manual_title'),str(exc));return
+        self._set_status(tr('backups_manual_created',label=label))
+
+    def open_backups_center(self):
+        if self.busy:return
+        entries=services.list_backups(BACKUPS);rows=[]
+        for entry in entries:
+            try:
+                data=services.read_backup(entry['path']);error=None
+            except Exception as exc:
+                data=[];error=str(exc)
+            rows.append({**entry,'items':data,'error':error})
+        w=tk.Toplevel(self);w.title(tr('backups_window_title'));w.configure(bg=BG);w.transient(self);w.grab_set();self._style_dialog(w)
+        wrap=tk.Frame(w,bg=BG);wrap.pack(fill='both',expand=True,padx=24,pady=(20,0))
+        tk.Label(wrap,text=tr('backups_window_title'),bg=BG,fg=TEXT,font=ui.font_tuple(self.fonts,'display',19,'bold')).pack(anchor='w')
+        tk.Label(wrap,text=tr('backups_intro'),bg=BG,fg=MUTED,font=ui.font_tuple(self.fonts,'ui',10),justify='left',anchor='w',wraplength=920).pack(anchor='w',pady=(4,10))
+        frame,tree=self._tree_widget(wrap,('when','reason','items','file'),(tr('backups_col_when'),tr('backups_col_reason'),tr('backups_col_items'),tr('backups_col_file')),(170,290,70,360),height=13)
+        frame.pack(fill='both',expand=True)
+        for index,row in enumerate(rows):
+            tree.insert('','end',iid=str(index),values=(row['when'].strftime('%d/%m/%Y %H:%M:%S'),services.backup_reason_label(row['reason'],tr),str(len(row['items'])) if not row['error'] else '—',row['path'].name))
+        preview=tk.StringVar(value=tr('backups_preview_none') if not rows else tr('backups_preview'))
+        preview_label=tk.Label(wrap,textvariable=preview,bg=BG,fg=MUTED,font=ui.font_tuple(self.fonts,'ui',9),justify='left',anchor='w',wraplength=920)
+        preview_label.pack(fill='x',pady=(10,0))
+        def update_preview(event=None):
+            sel=tree.selection()
+            if not sel:
+                preview.set(tr('backups_preview_none'));return
+            row=rows[int(sel[0])]
+            if row['error']:
+                preview.set(tr('backups_preview_error',exc=row['error']));return
+            names=', '.join(str(item.get('name','?')) for item in row['items'][:8])
+            if len(row['items'])>8:names+='…'
+            preview.set(tr('backups_preview')+': '+tr('backups_preview_text',count=len(row['items']),names=names or '—'))
+            self._backups_selected_row=row
+        def selected_row():
+            sel=tree.selection()
+            if not sel:
+                messagebox.showinfo(tr('backups_window_title'),tr('backups_no_selection'),parent=w);return None
+            return rows[int(sel[0])]
+        def restore_selected():
+            row=selected_row()
+            if not row:return
+            when=row['when'].strftime('%d/%m/%Y %H:%M:%S')
+            if not messagebox.askyesno(tr('msg_restore_backup_title'),tr('msg_restore_backup_confirm',when=when,path=str(row['path'])),parent=w):return
+            w.destroy();self._restore_backup_file(row['path'],when=when)
+        def create_manual():
+            w.destroy();self._create_labeled_backup()
+        tree.bind('<<TreeviewSelect>>',update_preview)
+        if rows:
+            tree.selection_set('0');update_preview()
+        footer=tk.Frame(w,bg=BG);footer.pack(side='bottom',fill='x',padx=24,pady=(12,16))
+        self.button(footer,tr('backups_btn_restore'),restore_selected,primary=True,height=38).pack(side='left')
+        self.button(footer,tr('backups_btn_new'),create_manual,kind='secondary',height=36).pack(side='left',padx=(8,0))
+        self.button(footer,tr('btn_open_folder'),lambda:self._open_folder(BACKUPS),kind='secondary',height=36).pack(side='left',padx=(8,0))
+        self.button(footer,tr('btn_close'),w.destroy,primary=True,height=36).pack(side='right')
+        w.bind('<Escape>',lambda e:w.destroy())
+        self._center_sized_dialog(w,1060,650)
+
+    def open_kits(self):
+        if self.busy:return
+        kits=load_kits()
+        w=tk.Toplevel(self);w.title(tr('kits_window_title'));w.configure(bg=BG);w.transient(self);w.grab_set();self._style_dialog(w)
+        wrap=tk.Frame(w,bg=BG);wrap.pack(fill='both',expand=True,padx=24,pady=(20,0))
+        tk.Label(wrap,text=tr('kits_window_title'),bg=BG,fg=TEXT,font=ui.font_tuple(self.fonts,'display',19,'bold')).pack(anchor='w')
+        tk.Label(wrap,text=tr('kits_intro'),bg=BG,fg=MUTED,font=ui.font_tuple(self.fonts,'ui',10),justify='left',anchor='w',wraplength=860).pack(anchor='w',pady=(4,10))
+        frame,tree=self._tree_widget(wrap,('name','count','created'),(tr('kits_col_name'),tr('kits_col_count'),tr('kits_col_created')),(380,90,220),height=11)
+        frame.pack(fill='both',expand=True)
+        feedback=tk.StringVar(value=tr('kits_empty') if not kits else '')
+        tk.Label(wrap,textvariable=feedback,bg=BG,fg=MUTED,font=ui.font_tuple(self.fonts,'ui',9),justify='left',anchor='w',wraplength=860).pack(fill='x',pady=(8,0))
+        def refresh_kits(select=None):
+            tree.delete(*tree.get_children())
+            for index,kit in enumerate(kits):
+                created=str(kit.get('created','')).replace('T',' ')[:16]
+                tree.insert('','end',iid=str(index),values=(kit.get('name',''),len(kit.get('sources',[])),created or '—'))
+            children=tree.get_children()
+            if children:
+                target=str(select) if select is not None and str(select) in children else children[0]
+                tree.selection_set(target);tree.see(target)
+            elif not feedback.get():feedback.set(tr('kits_empty'))
+        def selected_index():
+            sel=tree.selection()
+            if not sel:
+                messagebox.showinfo(tr('kits_window_title'),tr('kits_no_selection'),parent=w);return None
+            return int(sel[0])
+        def save_selection_as_kit():
+            sources=[str(item.get('source','')) for item in self.items if item.get('selected')]
+            if not sources:
+                messagebox.showinfo(tr('kits_window_title'),tr('kits_empty_selection'),parent=w);return
+            name=self._prompt_text(tr('kits_prompt_name_title'),tr('kits_prompt_name'),'')
+            if name is None:return
+            if any(str(k.get('name','')).casefold()==name.casefold() for k in kits):
+                messagebox.showwarning(tr('kits_window_title'),tr('kits_name_exists'),parent=w);return
+            kits.append({'name':name,'sources':sources,'created':datetime.datetime.now().isoformat(timespec='seconds')})
+            err=save_kits(kits)
+            if err:
+                kits.pop();messagebox.showerror(tr('kits_window_title'),str(err),parent=w);return
+            refresh_kits(len(kits)-1);feedback.set(tr('kits_saved',name=name,count=len(sources)))
+        def apply_selected_kit():
+            index=selected_index()
+            if index is None:return
+            kit=kits[index];source_set={str(s) for s in kit.get('sources',[])};matched=0
+            for item in self.items:
+                hit=str(item.get('source','')) in source_set;item['selected']=hit
+                if hit:matched+=1
+            self.save();self.refresh()
+            missing=len(source_set)-matched
+            message=tr('kits_applied',name=kit['name'],matched=matched,total=len(source_set))
+            if missing:message+=' '+tr('kits_missing_items',count=missing)
+            feedback.set(message);self._set_status(message)
+        def rename_selected_kit():
+            index=selected_index()
+            if index is None:return
+            old=kits[index];name=self._prompt_text(tr('kits_prompt_rename_title'),tr('kits_prompt_rename'),str(old.get('name','')))
+            if name is None:return
+            if any(pos!=index and str(k.get('name','')).casefold()==name.casefold() for pos,k in enumerate(kits)):
+                messagebox.showwarning(tr('kits_window_title'),tr('kits_name_exists'),parent=w);return
+            old_name=old['name'];old['name']=name
+            err=save_kits(kits)
+            if err:
+                old['name']=old_name;messagebox.showerror(tr('kits_window_title'),str(err),parent=w);return
+            refresh_kits(index);feedback.set(tr('kits_renamed',name=name))
+        def delete_selected_kit():
+            index=selected_index()
+            if index is None:return
+            kit=kits[index]
+            if not messagebox.askyesno(tr('kits_confirm_delete_title'),tr('kits_confirm_delete',name=kit['name']),parent=w):return
+            removed=kits.pop(index);err=save_kits(kits)
+            if err:
+                kits.insert(index,removed);messagebox.showerror(tr('kits_window_title'),str(err),parent=w);return
+            refresh_kits();feedback.set(tr('kits_deleted'))
+        def export_kits():
+            path=filedialog.asksaveasfilename(parent=w,title=tr('kits_btn_export'),initialfile='kits-central-instalacao.json',defaultextension='.json',filetypes=[(tr('filetype_json'),'*.json')])
+            if not path:return
+            try:write_json(Path(path),{'kits':kits})
+            except Exception as exc:
+                messagebox.showerror(tr('kits_window_title'),str(exc),parent=w);return
+            feedback.set(tr('kits_exported',path=path))
+        def import_kits():
+            path=filedialog.askopenfilename(parent=w,title=tr('kits_btn_import'),filetypes=[(tr('filetype_json'),'*.json')])
+            if not path:return
+            try:
+                data=json.loads(Path(path).read_text(encoding='utf-8'))
+                items=data.get('kits') if isinstance(data,dict) else data
+                if not isinstance(items,list):raise ValueError('Lista de kits esperada.')
+                cleaned=[]
+                for kit in items:
+                    if not isinstance(kit,dict) or not isinstance(kit.get('name'),str) or not kit['name'].strip() or not isinstance(kit.get('sources'),list) or not all(isinstance(s,str) for s in kit['sources']):raise ValueError('Kit inválido.')
+                    cleaned.append({'name':kit['name'].strip(),'sources':list(kit['sources']),'created':str(kit.get('created',''))})
+            except Exception as exc:
+                messagebox.showerror(tr('kits_window_title'),tr('kits_import_invalid',exc=str(exc)),parent=w);return
+            for imported in cleaned:
+                existing=next((k for k in kits if str(k.get('name','')).casefold()==imported['name'].casefold()),None)
+                if existing:existing.update(imported)
+                else:kits.append(imported)
+            err=save_kits(kits)
+            if err:
+                messagebox.showerror(tr('kits_window_title'),str(err),parent=w);return
+            refresh_kits();feedback.set(tr('kits_imported',count=len(cleaned)))
+        footer=tk.Frame(w,bg=BG);footer.pack(side='bottom',fill='x',padx=24,pady=(12,16))
+        left=tk.Frame(footer,bg=BG);left.pack(side='left')
+        row1=tk.Frame(left,bg=BG);row1.pack(anchor='w',pady=(0,6))
+        row2=tk.Frame(left,bg=BG);row2.pack(anchor='w')
+        self.button(row1,tr('kits_btn_apply'),apply_selected_kit,primary=True,height=36).pack(side='left',padx=(0,6))
+        self.button(row1,tr('kits_btn_save'),save_selection_as_kit,kind='secondary',height=34).pack(side='left',padx=(0,6))
+        self.button(row1,tr('kits_btn_rename'),rename_selected_kit,kind='secondary',height=34).pack(side='left',padx=(0,6))
+        self.button(row1,tr('kits_btn_delete'),delete_selected_kit,kind='secondary',height=34).pack(side='left')
+        self.button(row2,tr('kits_btn_export'),export_kits,kind='secondary',height=34).pack(side='left',padx=(0,6))
+        self.button(row2,tr('kits_btn_import'),import_kits,kind='secondary',height=34).pack(side='left')
+        self.button(footer,tr('btn_close'),w.destroy,primary=True,height=36).pack(side='right')
+        w.bind('<Escape>',lambda e:w.destroy())
+        refresh_kits()
+        self._center_sized_dialog(w,980,650)
+
+    def open_catalog(self):
+        if self.busy:return
+        path=filedialog.askopenfilename(parent=self,title=tr('dlg_open_catalog_title'),filetypes=[(tr('filetype_json'),'*.json')])
+        if not path:return
+        target=Path(path)
+        try:
+            if target.resolve()==self.catalog_path.resolve():return
+        except OSError:pass
+        try:data=services.read_backup(target)
+        except Exception as exc:
+            messagebox.showerror(tr('msg_catalog_error_title'),tr('catalog_open_error',exc=str(exc)));return
+        try:self.save()
+        except Exception as exc:
+            messagebox.showerror(tr('msg_catalog_error_title'),tr('catalog_save_error',exc=str(exc)));return
+        self.catalog_path=target;err=save_active_catalog(target)
+        self.items=data;self.active=None;self._clear_undo();self.active_filter='all'
+        if getattr(self,'filter_var',None) is not None and getattr(self,'_filter_labels',None):self.filter_var.set(self._filter_labels[0])
+        self.root_text.set(self._root_caption());self.refresh()
+        self._set_status(tr('catalog_opened',name=target.name))
+        if err:messagebox.showwarning(tr('catalog_label'),str(err))
+
+    def save_catalog_as(self):
+        if self.busy:return
+        path=filedialog.asksaveasfilename(parent=self,title=tr('dlg_save_catalog_title'),initialfile=self.catalog_path.name,defaultextension='.json',filetypes=[(tr('filetype_json'),'*.json')])
+        if not path:return
+        target=Path(path)
+        try:
+            write_json(target,self.items);err=save_active_catalog(target)
+        except Exception as exc:
+            messagebox.showerror(tr('catalog_overwrite_title'),tr('catalog_save_error',exc=str(exc)));return
+        self.catalog_path=target;self.root_text.set(self._root_caption())
+        self._set_status(tr('catalog_saved',path=str(target)))
+        if err:messagebox.showwarning(tr('catalog_label'),str(err))
+
+    def check_updates(self,parent=None):
+        if getattr(self,'_update_check_running',False):return
+        self._update_check_running=True;self._update_check_parent=parent;self._update_check_result=None
+        self.info.set(tr('update_checking_status'))
+        def work():
+            try:self._update_check_result={'data':services.latest_release()}
+            except Exception as exc:self._update_check_result={'error':str(exc)}
+        threading.Thread(target=work,daemon=True).start()
+        self.after(120,self._poll_update_check)
+
+    def _poll_update_check(self):
+        try:
+            if not self.winfo_exists():return
+        except tk.TclError:return
+        if getattr(self,'_update_check_result',None) is None:
+            if getattr(self,'_update_check_running',False):self.after(150,self._poll_update_check)
+            return
+        result=self._update_check_result;self._update_check_result=None;self._update_check_running=False
+        parent=getattr(self,'_update_check_parent',None)
+        if parent is not None:
+            try:
+                if not parent.winfo_exists():parent=None
+            except tk.TclError:parent=None
+        parent=parent or self
+        if 'error' in result:
+            self.info.set(tr('update_title'))
+            messagebox.showwarning(tr('update_title'),tr('update_error',exc=result['error']),parent=parent);return
+        data=result.get('data') or {};tag=str(data.get('tag_name') or '')
+        if not services.parse_version(tag):
+            self.info.set(tr('update_title'))
+            messagebox.showwarning(tr('update_title'),tr('update_error',exc='resposta inválida'),parent=parent);return
+        if services.is_newer(tag,VERSION):
+            notes=str(data.get('body') or '').strip() or tr('update_notes_empty')
+            url=str(data.get('html_url') or 'https://github.com/Miguel156/Automate-Installation-Center/releases/latest')
+            answer=messagebox.askyesno(tr('update_available_title'),tr('update_available_body',current=VERSION,latest=tag,notes=notes[:1800])+'\n\n'+tr('update_open_release'),parent=parent)
+            if answer:self._open_url(url)
+            self.info.set(tr('update_title')+': '+tag)
+        else:
+            messagebox.showinfo(tr('update_title'),tr('update_current',version=VERSION),parent=parent)
+            self.info.set(tr('update_current',version=VERSION))
+
     def close(self):
         if self.busy:return messagebox.showinfo(tr('msg_processing_title'),tr('msg_processing'))
         self.save();self.destroy()
@@ -2237,6 +3762,4 @@ class App(tk.Tk):
 if __name__=='__main__':
     if sys.platform!='win32':raise SystemExit('Esta versão é destinada ao Windows.')
     if '--self-test' in sys.argv:raise SystemExit(self_test())
-    from perfis_instalacao import integrate
-    integrate(App, globals())
     App().mainloop()
