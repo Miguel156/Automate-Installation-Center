@@ -1,6 +1,7 @@
 import os, sys, json, queue, threading, subprocess, shutil, datetime, base64, uuid, webbrowser
 from pathlib import Path
 from runtime_recursos import find_7zip, run_process, spawn_process, open_licenses, self_test
+from tutorial_central import TUTORIAL_SECTIONS, TOUR_STEPS
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 import interface_central as ui
@@ -9,7 +10,7 @@ try:
 except ImportError:
     Image = ImageTk = ImageOps = None
 
-VERSION = '1.1.0'
+VERSION = '1.2.0'
 OLD_ROOT=Path(os.environ.get('LOCALAPPDATA',str(Path.home())))/'CentralInstalacao'
 ROOT=OLD_ROOT.with_name('CentralInstalacaoVisual')
 ROOT.mkdir(parents=True,exist_ok=True)
@@ -20,6 +21,7 @@ MAX_AUTO_BACKUPS=20
 CONFIG=ROOT/'catalogo.json';SETTINGS=ROOT/'preferencias.json'
 TEMA_FILE=ROOT/'tema.json'
 LANG_FILE=ROOT/'idioma.json'
+TUTORIAL_FILE=ROOT/'tutorial.json'
 ACTIONS=['Instalar','Extrair','Extrair e instalar']
 ARCHIVES=('.zip','.7z','.rar','.tar','.gz','.bz2','.xz')
 
@@ -330,6 +332,26 @@ TRANSLATIONS = {
         'theme_saved_error_title': 'Tema',
         'lang_saved_error': 'Idioma alterado, mas não foi possível salvar: {exc}',
         'lang_saved_error_title': 'Idioma',
+        'menu_tutorial': 'Tutorial da Central…',
+        'tutorial_window_title': 'Tutorial da Central',
+        'tutorial_subtitle': 'Um guia completo para usar a Central de Instalação do início ao fim.',
+        'tutorial_question_first': 'Quer fazer um tutorial guiado pela ferramenta agora?',
+        'tutorial_question_again': 'Quer rever o tutorial guiado pela ferramenta agora?',
+        'tutorial_question_hint': 'O tutorial guiado destaca cada parte da janela e explica os próximos passos. Você pode revê-lo depois em Mais opções → Ajuda → Tutorial da Central.',
+        'tutorial_btn_start': 'Fazer tutorial pela ferramenta',
+        'tutorial_btn_no': 'Agora não',
+        'tutorial_seen_error_title': 'Preferência do tutorial',
+        'tutorial_saved_error': 'Não foi possível salvar a preferência do tutorial: {exc}',
+        'help_btn_tutorial': 'Abrir tutorial completo',
+        'tour_window_title': 'Tutorial guiado',
+        'tour_step': 'Passo {current} de {total}',
+        'tour_btn_prev': 'Anterior',
+        'tour_btn_next': 'Próximo',
+        'tour_btn_done': 'Concluir',
+        'tour_btn_exit': 'Sair do tutorial',
+        'tour_keys_hint': 'Use ← → para navegar · Esc para sair',
+        'tour_finished': 'Tutorial guiado concluído. Bom proveito!',
+        'tour_closed': 'Tutorial guiado encerrado. Você pode reabri-lo em Mais opções → Ajuda → Tutorial da Central.',
     },
     'en': {
         'app_title': 'Installation Center',
@@ -537,6 +559,26 @@ TRANSLATIONS = {
         'theme_saved_error_title': 'Theme',
         'lang_saved_error': 'Language changed, but could not save: {exc}',
         'lang_saved_error_title': 'Language',
+        'menu_tutorial': 'Installation Center tutorial…',
+        'tutorial_window_title': 'Installation Center tutorial',
+        'tutorial_subtitle': 'A complete guide to using Installation Center from start to finish.',
+        'tutorial_question_first': 'Would you like a guided tutorial through the tool now?',
+        'tutorial_question_again': 'Would you like to take the guided tutorial through the tool again?',
+        'tutorial_question_hint': 'The guided tutorial highlights each part of the window and explains the next steps. You can reopen it later from More options → Help → Installation Center tutorial.',
+        'tutorial_btn_start': 'Take the guided tutorial',
+        'tutorial_btn_no': 'Not now',
+        'tutorial_seen_error_title': 'Tutorial preference',
+        'tutorial_saved_error': 'Could not save the tutorial preference: {exc}',
+        'help_btn_tutorial': 'Open full tutorial',
+        'tour_window_title': 'Guided tutorial',
+        'tour_step': 'Step {current} of {total}',
+        'tour_btn_prev': 'Back',
+        'tour_btn_next': 'Next',
+        'tour_btn_done': 'Finish',
+        'tour_btn_exit': 'Exit tutorial',
+        'tour_keys_hint': 'Use ← → to navigate · Esc to exit',
+        'tour_finished': 'Guided tutorial completed. Enjoy!',
+        'tour_closed': 'Guided tutorial closed. You can reopen it from More options → Help → Installation Center tutorial.',
     }
 }
 
@@ -557,6 +599,20 @@ def _save_language(lang):
         return exc
     return None
 
+def tutorial_welcome_seen():
+    try:
+        data = json.loads(TUTORIAL_FILE.read_text(encoding='utf-8'))
+        return isinstance(data, dict) and bool(data.get('welcome_seen'))
+    except (OSError, ValueError, TypeError, AttributeError):
+        return False
+
+def mark_tutorial_welcome_seen():
+    try:
+        write_json(TUTORIAL_FILE, {'welcome_seen': True, 'version': VERSION})
+    except OSError as exc:
+        return exc
+    return None
+
 CURRENT_LANG = _load_language()
 
 def tr(key, **kwargs):
@@ -567,6 +623,12 @@ def tr(key, **kwargs):
         except (KeyError, IndexError):
             return text
     return text
+
+def tutorial_sections():
+    return TUTORIAL_SECTIONS.get(CURRENT_LANG) or TUTORIAL_SECTIONS['pt']
+
+def tour_steps():
+    return TOUR_STEPS.get(CURRENT_LANG) or TOUR_STEPS['pt']
 
 class App(tk.Tk):
     def __init__(self):
@@ -586,6 +648,13 @@ class App(tk.Tk):
         self.controls=[]
         self.checks=[]
         self.images={}
+        self._tutorial_window=None
+        self._tour_window=None
+        self._tour_highlights=[]
+        self._tour_steps_list=[]
+        self._tour_index=0
+        self._tour_track_job=None
+        self._tutorial_welcome_checked=False
         self._log_lines=[]
         self._last_removed=None
         self._status_action=None
@@ -602,6 +671,7 @@ class App(tk.Tk):
         self.after(100,self.poll)
         self.after(120,self._fit_readable_window)
         self.after(1800,self._watch_scale_changes)
+        self._tutorial_after_id=self.after(700,self._maybe_show_first_run_tutorial)
 
     def _apply_window_icon(self):
         base=Path(getattr(sys,'_MEIPASS',Path(__file__).resolve().parent))
@@ -694,6 +764,9 @@ class App(tk.Tk):
         self.busy=False
         for w in self.winfo_children():
             w.destroy()
+        self._tour_highlights=[]
+        self._tour_window=None
+        self._tutorial_window=None
         self.controls=[];self.checks=[];self.images={}
         self._toolbar_signature=None
         self._status_action=None
@@ -704,6 +777,7 @@ class App(tk.Tk):
 
         # Cabeçalho: marca, título + versão e seletores de idioma/tema.
         header=tk.Frame(self,bg=BG)
+        self._header=header
         header.pack(fill='x',padx=32,pady=(22,14))
         self._init_preferences(header)
         ui.create_brand_mark(header,tokens,size=46,bg=BG).pack(side='left',padx=(0,14))
@@ -729,6 +803,7 @@ class App(tk.Tk):
         tools=tk.Frame(self,bg=BG)
         tools.pack(fill='x',padx=32,pady=(0,10))
         self._toolbar=tools
+        self._toolbar_actions={}
         actions=[
             ('add',tr('btn_add'),self.add,'soft'),
             ('configure',tr('btn_configure'),self.edit,'secondary'),
@@ -740,6 +815,7 @@ class App(tk.Tk):
         for key,text,cmd,kind in actions:
             b=self.button(tools,text,cmd,kind=kind)
             b.pack(side='left',padx=(0,8))
+            self._toolbar_actions[key]=b
             if key=='more':self.more_options_btn=b
             else:self.controls.append(b)
         self.root_text=tk.StringVar(value=self._root_caption())
@@ -750,6 +826,7 @@ class App(tk.Tk):
 
         # Catálogo com rolagem.
         area=tk.Frame(self,bg=BORDER,bd=1)
+        self._catalog_area=area
         area.pack(fill='both',expand=True,padx=32)
         self.canvas=tk.Canvas(area,bg=PANEL,highlightthickness=0,height=280)
         sb=ttk.Scrollbar(area,orient='vertical',command=self.canvas.yview)
@@ -1380,6 +1457,7 @@ class App(tk.Tk):
             item_menu.add_command(label=placeholder,state='disabled')
             m.add_cascade(label=label,menu=item_menu,state='disabled')
         help_menu.add_command(label=tr('menu_keyboard_shortcuts'),accelerator='F1',command=self.open_help)
+        help_menu.add_command(label=tr('menu_tutorial'),command=self.open_tutorial)
         help_menu.add_separator()
         help_menu.add_command(label=tr('menu_about'),command=self.open_about)
         m.add_cascade(label=tr('menu_help'),menu=help_menu)
@@ -1545,6 +1623,7 @@ class App(tk.Tk):
         tk.Label(wrap,text='•  '+tr('help_mouse_context'),bg=BG,fg=MUTED,font=ui.font_tuple(fonts,'ui',10),anchor='w',justify='left',wraplength=520).pack(anchor='w',pady=2)
         tk.Label(wrap,text='•  '+tr('help_mouse_double'),bg=BG,fg=MUTED,font=ui.font_tuple(fonts,'ui',10),anchor='w',justify='left',wraplength=520).pack(anchor='w',pady=2)
         footer=tk.Frame(wrap,bg=BG);footer.pack(fill='x',pady=(18,0))
+        self.button(footer,tr('help_btn_tutorial'),lambda:(w.destroy(),self.open_tutorial()),height=36).pack(side='left')
         self.button(footer,tr('btn_close'),w.destroy,primary=True,height=36).pack(side='right')
         self._center_dialog(w,min_width=560)
 
@@ -1617,6 +1696,286 @@ class App(tk.Tk):
         text=self._diagnostics_text()
         self._copy_to_clipboard(text)
         return text
+
+    # ---------- tutorial, boas-vindas e tour guiado ----------
+    def _maybe_show_first_run_tutorial(self):
+        if getattr(self,'_tutorial_welcome_checked',False) or not self.winfo_exists():return
+        self._tutorial_welcome_checked=True
+        if tutorial_welcome_seen():return
+        if self.busy or any(isinstance(w,tk.Toplevel) and w.winfo_exists() for w in self.winfo_children()):
+            self._tutorial_welcome_checked=False
+            self.after(1200,self._maybe_show_first_run_tutorial)
+            return
+        self.open_tutorial(first_run=True)
+
+    def _center_sized_dialog(self,window,width,height):
+        window.update_idletasks()
+        sw=self.winfo_screenwidth();sh=self.winfo_screenheight()
+        width=max(460,min(int(width),max(460,sw-30)))
+        height=max(340,min(int(height),max(340,sh-60)))
+        x=self.winfo_rootx()+max(0,(self.winfo_width()-width)//2)
+        y=self.winfo_rooty()+max(0,(self.winfo_height()-height)//2)
+        x=max(0,min(x,max(0,sw-width-8)))
+        y=max(0,min(y,max(0,sh-height-50)))
+        geom=f'{width}x{height}+{x}+{y}'
+        window.geometry(geom)
+        def reapply_geometry():
+            try:
+                if window.winfo_exists():window.geometry(geom)
+            except tk.TclError:pass
+        window.after(60,reapply_geometry)
+        window.after(240,reapply_geometry)
+        return width,height
+
+    def open_tutorial(self,first_run=False):
+        existing=getattr(self,'_tutorial_window',None)
+        if existing is not None and existing.winfo_exists():
+            existing.lift();existing.focus_force();return
+        if getattr(self,'_tour_window',None) is not None and self._tour_window.winfo_exists():return
+        fonts=self.fonts;tokens=THEME
+        w=tk.Toplevel(self);w.title(tr('tutorial_window_title'));w.configure(bg=BG);w.transient(self);w.resizable(False,True);self._style_dialog(w);w.grab_set()
+        self._tutorial_window=w
+        def close_tutorial(start_tour=False):
+            if w is not self._tutorial_window or not w.winfo_exists():return
+            err=mark_tutorial_welcome_seen()
+            self._tutorial_window=None
+            try:w.grab_release()
+            except tk.TclError:pass
+            w.destroy()
+            if start_tour:
+                self.after(120,self.start_guided_tour)
+            elif err is not None:
+                messagebox.showwarning(tr('tutorial_seen_error_title'),tr('tutorial_saved_error',exc=str(err)))
+        w.protocol('WM_DELETE_WINDOW',lambda:close_tutorial(False))
+        w.bind('<Escape>',lambda e:close_tutorial(False))
+        wrap=tk.Frame(w,bg=BG);wrap.pack(fill='both',expand=True,padx=26,pady=(20,18))
+        head=tk.Frame(wrap,bg=BG);head.pack(fill='x')
+        ui.create_brand_mark(head,tokens,size=54,bg=BG).pack(side='left',padx=(0,14))
+        ht=tk.Frame(head,bg=BG);ht.pack(side='left',fill='x',expand=True)
+        title_row=tk.Frame(ht,bg=BG);title_row.pack(anchor='w')
+        tk.Label(title_row,text=tr('tutorial_window_title'),bg=BG,fg=TEXT,font=ui.font_tuple(fonts,'display',19,'bold')).pack(side='left')
+        tk.Label(title_row,text='v'+VERSION,bg=tokens['accent_soft'],fg=tokens['on_accent_soft'],font=ui.font_tuple(fonts,'ui',9,'bold'),padx=8,pady=2).pack(side='left',padx=(10,0),pady=(2,0))
+        tk.Label(ht,text=tr('tutorial_subtitle'),bg=BG,fg=MUTED,font=ui.font_tuple(fonts,'ui',10),justify='left',anchor='w',wraplength=680).pack(anchor='w',pady=(4,0))
+        tk.Frame(wrap,bg=BORDER,height=1).pack(fill='x',pady=(14,0))
+        footer_card=tk.Frame(wrap,bg=tokens['surface'],highlightthickness=1,highlightbackground=BORDER)
+        footer_card.pack(side='bottom',fill='x',pady=(10,0))
+        f_inner=tk.Frame(footer_card,bg=tokens['surface']);f_inner.pack(fill='x',padx=16,pady=(12,12))
+        tk.Label(f_inner,text=tr('tutorial_question_first' if first_run else 'tutorial_question_again'),bg=tokens['surface'],fg=TEXT,font=ui.font_tuple(fonts,'display',12,'bold'),anchor='w',justify='left',wraplength=760).pack(anchor='w')
+        tk.Label(f_inner,text=tr('tutorial_question_hint'),bg=tokens['surface'],fg=MUTED,font=ui.font_tuple(fonts,'ui',9),anchor='w',justify='left',wraplength=760).pack(anchor='w',pady=(4,10))
+        actions=tk.Frame(f_inner,bg=tokens['surface']);actions.pack(fill='x')
+        self.button(actions,tr('tutorial_btn_no' if first_run else 'btn_close'),lambda:close_tutorial(False),height=36).pack(side='left')
+        start_btn=self.button(actions,tr('tutorial_btn_start'),lambda:close_tutorial(True),primary=True,height=38)
+        start_btn.pack(side='right')
+        if self.busy:start_btn.configure(state='disabled')
+        holder=tk.Frame(wrap,bg=BG);holder.pack(fill='both',expand=True,pady=(12,0))
+        canvas=tk.Canvas(holder,bg=BG,highlightthickness=0)
+        scroll=ttk.Scrollbar(holder,orient='vertical',command=canvas.yview)
+        canvas.configure(yscrollcommand=scroll.set)
+        scroll.pack(side='right',fill='y');canvas.pack(side='left',fill='both',expand=True)
+        body=tk.Frame(canvas,bg=BG);window=canvas.create_window((0,0),window=body,anchor='nw')
+        body.bind('<Configure>',lambda e:canvas.configure(scrollregion=canvas.bbox('all')))
+        canvas.bind('<Configure>',lambda e:canvas.itemconfigure(window,width=e.width))
+        width=min(920,max(620,self.winfo_screenwidth()-100));height=min(780,max(480,self.winfo_screenheight()-120))
+        wrap_text=max(420,width-220)
+        for i,sec in enumerate(tutorial_sections(),1):
+            card=tk.Frame(body,bg=tokens['surface'],highlightthickness=1,highlightbackground=BORDER)
+            card.pack(fill='x',pady=(0,10))
+            tk.Frame(card,bg=tokens['accent'],width=4).pack(side='left',fill='y')
+            inner=tk.Frame(card,bg=tokens['surface']);inner.pack(side='left',fill='x',expand=True,padx=16,pady=(12,13))
+            headrow=tk.Frame(inner,bg=tokens['surface']);headrow.pack(fill='x',anchor='w')
+            tk.Label(headrow,text=f'{i:02d}',bg=tokens['accent_soft'],fg=tokens['on_accent_soft'],font=ui.font_tuple(fonts,'mono',9,'bold'),padx=8,pady=3).pack(side='left',padx=(0,10))
+            tk.Label(headrow,text=sec['title'],bg=tokens['surface'],fg=TEXT,font=ui.font_tuple(fonts,'display',12,'bold'),anchor='w',justify='left',wraplength=wrap_text).pack(side='left',fill='x',expand=True)
+            if sec.get('intro'):
+                tk.Label(inner,text=sec['intro'],bg=tokens['surface'],fg=TEXT,font=ui.font_tuple(fonts,'ui',10),anchor='w',justify='left',wraplength=wrap_text).pack(anchor='w',pady=(8,4))
+            for bullet in sec.get('bullets',[]):
+                row=tk.Frame(inner,bg=tokens['surface']);row.pack(fill='x',pady=(3,0))
+                tk.Label(row,text='•',bg=tokens['surface'],fg=BLUE,font=ui.font_tuple(fonts,'ui',10,'bold')).pack(side='left',anchor='n',padx=(2,8))
+                tk.Label(row,text=bullet,bg=tokens['surface'],fg=MUTED,font=ui.font_tuple(fonts,'ui',10),anchor='w',justify='left',wraplength=wrap_text-20).pack(side='left',fill='x',expand=True)
+        body.update_idletasks()
+        canvas.configure(scrollregion=canvas.bbox('all'))
+        def wheel(event):
+            canvas.yview_scroll(-int(event.delta/120)*2,'units');return 'break'
+        w.bind('<MouseWheel>',wheel)
+        w.bind('<Prior>',lambda e:canvas.yview_scroll(-1,'pages'))
+        w.bind('<Next>',lambda e:canvas.yview_scroll(1,'pages'))
+        w.bind('<Home>',lambda e:canvas.yview_moveto(0))
+        w.bind('<End>',lambda e:canvas.yview_moveto(1))
+        self._center_sized_dialog(w,width,height)
+        canvas.yview_moveto(0)
+        w.lift();w.focus_force()
+
+    def _tour_target_widget(self,key):
+        mapping={
+            'catalog_area':getattr(self,'_catalog_area',None),
+            'add':getattr(self,'_toolbar_actions',{}).get('add'),
+            'configure':getattr(self,'_toolbar_actions',{}).get('configure'),
+            'run':getattr(self,'run',None),
+            'more':getattr(self,'more_options_btn',None),
+            'statusbar':getattr(self,'_statusbar',None),
+            'header':getattr(self,'_header',None),
+        }
+        widget=mapping.get(key)
+        if widget is not None and widget.winfo_exists():return widget
+        return None
+
+    def start_guided_tour(self):
+        if self.busy:return
+        if getattr(self,'_tour_window',None) is not None and self._tour_window.winfo_exists():return
+        steps=tour_steps()
+        if not steps:return
+        self._tour_steps_list=steps;self._tour_index=0
+        fonts=self.fonts;tokens=THEME
+        w=tk.Toplevel(self);w.withdraw();w.title(tr('tour_window_title'));w.configure(bg=BG);w.resizable(False,False);w.transient(self);self._style_dialog(w)
+        self._tour_window=w
+        w.protocol('WM_DELETE_WINDOW',lambda:self._end_guided_tour(cancelled=True))
+        w.bind('<Escape>',lambda e:self._end_guided_tour(cancelled=True))
+        w.bind('<Left>',lambda e:self._tour_go(-1))
+        w.bind('<Right>',lambda e:self._tour_go(1))
+        wrap=tk.Frame(w,bg=BG);wrap.pack(fill='both',expand=True,padx=22,pady=(18,16))
+        self._tour_step_label=tk.Label(wrap,text='',bg=BG,fg=BLUE,font=ui.font_tuple(fonts,'ui',9,'bold'),anchor='w')
+        self._tour_step_label.pack(fill='x',anchor='w')
+        self._tour_title=tk.Label(wrap,text='',bg=BG,fg=TEXT,font=ui.font_tuple(fonts,'display',15,'bold'),anchor='w',justify='left',wraplength=396)
+        self._tour_title.pack(fill='x',anchor='w',pady=(6,6))
+        self._tour_progress=ttk.Progressbar(wrap,style='Horizontal.TProgressbar',maximum=len(steps),value=1)
+        self._tour_progress.pack(fill='x',pady=(0,10))
+        self._tour_body=tk.Label(wrap,text='',bg=BG,fg=MUTED,font=ui.font_tuple(fonts,'ui',10),anchor='w',justify='left',wraplength=396)
+        self._tour_body.pack(fill='x',anchor='w')
+        tk.Label(wrap,text=tr('tour_keys_hint'),bg=BG,fg=tokens['muted'],font=ui.font_tuple(fonts,'ui',9),anchor='w',justify='left',wraplength=396).pack(fill='x',anchor='w',pady=(12,0))
+        nav=tk.Frame(wrap,bg=BG);nav.pack(fill='x',pady=(14,0))
+        self.button(nav,tr('tour_btn_exit'),lambda:self._end_guided_tour(cancelled=True),kind='ghost',height=34).pack(side='left')
+        self._tour_next_btn=self.button(nav,tr('tour_btn_next'),self._tour_next_or_done,kind='soft',height=36)
+        self._tour_next_btn.pack(side='right')
+        self._tour_prev_btn=self.button(nav,tr('tour_btn_prev'),lambda:self._tour_go(-1),height=36)
+        self._tour_prev_btn.pack(side='right',padx=(0,8))
+        self._tour_highlights=[self._make_tour_highlight() for _ in range(4)]
+        self._show_tour_step(0,activate=False)
+        self._tour_track_job=self.after(160,self._track_tour_position)
+        w.attributes('-topmost',True);w.deiconify();w.lift();w.grab_set();w.focus_force()
+        self.after(80,self._reapply_tour_card)
+        self.after(260,self._reapply_tour_card)
+
+    def _make_tour_highlight(self):
+        h=tk.Toplevel(self);h.withdraw();h.overrideredirect(True);h.configure(bg=THEME['accent']);h.attributes('-topmost',True)
+        return h
+
+    def _clear_tour_highlights(self):
+        for h in list(getattr(self,'_tour_highlights',[]) or []):
+            try:
+                if h.winfo_exists():h.destroy()
+            except tk.TclError:pass
+        self._tour_highlights=[]
+
+    def _position_tour_highlight(self,target):
+        highlights=getattr(self,'_tour_highlights',[]) or []
+        if not highlights:return
+        if target is None or not target.winfo_exists():
+            for h in highlights:h.withdraw()
+            return
+        try:
+            x=target.winfo_rootx()-5;y=target.winfo_rooty()-5;w=target.winfo_width()+10;hgt=target.winfo_height()+10
+        except tk.TclError:return
+        t=3
+        specs=[(x,y,w,t),(x,y+hgt-t,w,t),(x,y,t,hgt),(x+w-t,y,t,hgt)]
+        for h,(gx,gy,gw,gh) in zip(highlights,specs):
+            h.geometry(f'{max(1,gw)}x{max(1,gh)}+{int(gx)}+{int(gy)}')
+            h.deiconify();h.lift()
+
+    def _place_tour_card(self,target):
+        w=getattr(self,'_tour_window',None)
+        if w is None or not w.winfo_exists():return
+        w.update_idletasks()
+        cw=440;ch=max(180,w.winfo_reqheight());gap=14
+        sx=self.winfo_rootx();sy=self.winfo_rooty();sw=self.winfo_width();sh=self.winfo_height()
+        if target is not None and target.winfo_exists():
+            tx,ty=target.winfo_rootx(),target.winfo_rooty();tw,th=target.winfo_width(),target.winfo_height()
+        else:
+            tx,ty,tw,th=sx,sy,sw,sh
+        right_space=self.winfo_screenwidth()-(sx+sw)
+        if right_space>=cw+24:
+            x=sx+sw+gap;y=max(sy+8,min(ty,sy+sh-ch-8))
+        elif ty+th+gap+ch<=sy+sh-8:
+            x=tx+(tw-cw)//2;y=ty+th+gap
+            x=max(sx+8,min(x,sx+sw-cw-8));y=max(sy+8,min(y,sy+sh-ch-8))
+        elif ty-gap-ch>=sy+8:
+            x=tx+(tw-cw)//2;y=ty-gap-ch
+            x=max(sx+8,min(x,sx+sw-cw-8));y=max(sy+8,min(y,sy+sh-ch-8))
+        else:
+            x=sx+sw-cw-14;y=sy+sh-ch-14
+            x=max(sx+8,min(x,sx+sw-cw-8));y=max(sy+8,min(y,sy+sh-ch-8))
+        w.geometry(f'{cw}x{ch}+{int(x)}+{int(y)}')
+
+    def _track_tour_position(self):
+        self._tour_track_job=None
+        w=getattr(self,'_tour_window',None)
+        if w is None or not w.winfo_exists():return
+        steps=getattr(self,'_tour_steps_list',[]) or []
+        if steps:
+            step=steps[min(max(self._tour_index,0),len(steps)-1)]
+            self._position_tour_highlight(self._tour_target_widget(step.get('target')))
+        self._tour_track_job=self.after(160,self._track_tour_position)
+
+    def _reapply_tour_card(self):
+        w=getattr(self,'_tour_window',None);steps=getattr(self,'_tour_steps_list',[]) or []
+        if w is None or not w.winfo_exists() or not steps:return
+        step=steps[min(max(self._tour_index,0),len(steps)-1)]
+        self._place_tour_card(self._tour_target_widget(step.get('target')))
+
+    def _show_tour_step(self,index,activate=True):
+        w=getattr(self,'_tour_window',None);steps=getattr(self,'_tour_steps_list',[]) or []
+        if w is None or not w.winfo_exists() or not steps:return
+        index=max(0,min(index,len(steps)-1));self._tour_index=index;step=steps[index]
+        self._tour_step_label.configure(text=tr('tour_step',current=index+1,total=len(steps)))
+        self._tour_title.configure(text=step['title'])
+        self._tour_body.configure(text=step['body'])
+        self._tour_progress.configure(maximum=len(steps),value=index+1)
+        self._tour_prev_btn.configure(state='normal' if index>0 else 'disabled')
+        self._tour_next_btn.configure(text=tr('tour_btn_done') if index==len(steps)-1 else tr('tour_btn_next'))
+        target=self._tour_target_widget(step.get('target'))
+        self._position_tour_highlight(target)
+        self._place_tour_card(target)
+        w.lift()
+        if activate:
+            self.after(60,self._reapply_tour_card)
+            self.after(220,self._reapply_tour_card)
+            try:w.focus_force()
+            except tk.TclError:pass
+
+    def _tour_go(self,delta):
+        w=getattr(self,'_tour_window',None);steps=getattr(self,'_tour_steps_list',[]) or []
+        if w is None or not w.winfo_exists() or not steps:return
+        new=self._tour_index+delta
+        if new<0:return
+        if new>=len(steps):
+            self._end_guided_tour(cancelled=False);return
+        self._show_tour_step(new)
+
+    def _tour_next_or_done(self):
+        steps=getattr(self,'_tour_steps_list',[]) or []
+        if not steps:return
+        if self._tour_index>=len(steps)-1:
+            self._end_guided_tour(cancelled=False)
+        else:
+            self._tour_go(1)
+
+    def _end_guided_tour(self,cancelled=False):
+        w=getattr(self,'_tour_window',None)
+        if w is None:
+            self._clear_tour_highlights();return
+        self._tour_window=None
+        job=getattr(self,'_tour_track_job',None)
+        if job:
+            try:self.after_cancel(job)
+            except tk.TclError:pass
+        self._tour_track_job=None
+        self._clear_tour_highlights()
+        try:
+            if w.winfo_exists():
+                try:w.grab_release()
+                except tk.TclError:pass
+                w.destroy()
+        except tk.TclError:pass
+        self._tour_steps_list=[];self._tour_index=0
+        self._set_status(tr('tour_closed') if cancelled else tr('tour_finished'))
 
 
     def edit_index(self,n):

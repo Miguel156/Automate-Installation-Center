@@ -26,13 +26,13 @@ class AppContractTest(unittest.TestCase):
         cls.translations = constant_assignment(cls.source, "TRANSLATIONS")
 
     def test_version_is_correct(self):
-        self.assertEqual(constant_assignment(self.source, "VERSION"), "1.1.0")
+        self.assertEqual(constant_assignment(self.source, "VERSION"), "1.2.0")
         self.assertNotIn("0.9.0", self.source)
 
     def test_build_uses_the_same_version(self):
         import compilar
 
-        self.assertEqual(compilar.app_version(), "1.1.0")
+        self.assertEqual(compilar.app_version(), "1.2.0")
 
     def test_version_110_features_are_present(self):
         self.assertEqual(constant_assignment(self.source, "MAX_AUTO_BACKUPS"), 20)
@@ -76,6 +76,55 @@ class AppContractTest(unittest.TestCase):
         ):
             self.assertIn(key, self.translations["pt"])
             self.assertIn(key, self.translations["en"])
+
+    def test_version_120_tutorial_features_are_present(self):
+        import tutorial_central
+
+        self.assertIn("TUTORIAL_FILE=ROOT/'tutorial.json'", self.source)
+        for snippet in (
+            "def tutorial_welcome_seen",
+            "def mark_tutorial_welcome_seen",
+            "def tutorial_sections",
+            "def tour_steps",
+            "def _maybe_show_first_run_tutorial",
+            "def open_tutorial",
+            "def start_guided_tour",
+            "def _show_tour_step",
+            "def _end_guided_tour",
+        ):
+            self.assertIn(snippet, self.source)
+        for key in (
+            "menu_tutorial",
+            "tutorial_window_title",
+            "tutorial_question_first",
+            "tutorial_btn_start",
+            "tutorial_btn_no",
+            "help_btn_tutorial",
+            "tour_window_title",
+            "tour_btn_next",
+            "tour_btn_done",
+            "tour_btn_exit",
+            "tour_finished",
+        ):
+            self.assertIn(key, self.translations["pt"])
+            self.assertIn(key, self.translations["en"])
+        sections = tutorial_central.TUTORIAL_SECTIONS
+        steps = tutorial_central.TOUR_STEPS
+        self.assertEqual(set(sections), {"pt", "en"})
+        self.assertEqual(set(steps), {"pt", "en"})
+        self.assertEqual(len(sections["pt"]), len(sections["en"]))
+        self.assertGreaterEqual(len(sections["pt"]), 8)
+        for lang in ("pt", "en"):
+            self.assertGreaterEqual(len(steps[lang]), 7)
+            for section in sections[lang]:
+                self.assertTrue(section["title"].strip())
+                self.assertTrue(section.get("intro", "").strip())
+                self.assertGreaterEqual(len(section["bullets"]), 3)
+                self.assertTrue(all(bullet.strip() for bullet in section["bullets"]))
+            for step in steps[lang]:
+                self.assertTrue(step["title"].strip())
+                self.assertTrue(step["body"].strip())
+        self.assertEqual([s["target"] for s in steps["pt"]], [s["target"] for s in steps["en"]])
 
     def test_translations_are_complete(self):
         pt = set(self.translations["pt"])

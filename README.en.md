@@ -6,7 +6,7 @@
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-0B6B66?style=flat-square&logo=python&logoColor=white)](#development)
 [![Tests](https://github.com/Miguel156/Automate-Installation-Center/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/Miguel156/Automate-Installation-Center/actions/workflows/tests.yml)
 
-**Install, extract and organize your Windows programs in one place — with fixed Light and Dark themes, context-aware menus, keyboard shortcuts and automatic backups.**
+**Install, extract and organize your Windows programs in one place — with fixed Light and Dark themes, a complete first-run tutorial, context-aware menus, keyboard shortcuts and automatic backups.**
 
 [Português (Brasil)](README.md) | **English**
 
@@ -16,7 +16,7 @@
 
 | | |
 | --- | --- |
-| **Version** | 1.1.0 |
+| **Version** | 1.2.0 |
 | **Platform** | Windows 10 and 11 (x64) |
 | **Interface** | Python + Tkinter |
 | **Themes** | Light and Dark, with fixed palettes |
@@ -38,8 +38,29 @@
 - **Card context menu** — right-click to configure, open the item folder, show the source file location, copy the source path, create shortcuts, move up/down and remove.
 - **Keyboard shortcuts, Help and About** — `F1` lists the shortcuts; the About dialog shows version, license, repository, issues, third-party licenses and copyable diagnostics without passwords or personal paths.
 - **Undo removal and status-bar feedback** — `Ctrl+Z` or the Undo button puts the item back in its original position; each action confirms the result in the status bar and can offer shortcuts such as Open folder.
+- **Complete tutorial and guided tour** — on first launch, a welcome box presents every app feature and asks whether you want a guided tutorial through the tool, with 7 steps that highlight the controls. Reopen it from More options → Help → Installation Center tutorial; available in Portuguese and English.
 - **Two fixed themes and a bilingual interface** — Light and Dark sharing one visual identity, in English and Portuguese.
 - **No surprises when adding** — nothing runs just by adding a file. Starting the queue always asks for confirmation.
+
+## What's new in version 1.2.0
+
+### Complete tutorial on first launch
+
+The first time Installation Center opens, a welcome box presents a complete guide to what the app does and everything you can do with it: catalog, adding and configuring programs, action types, install queue, installer profiles, shortcuts, menus, backups, restore, undo, root folder, logs, themes, languages and safety.
+
+At the bottom, the app asks: **“Would you like a guided tutorial through the tool now?”**, with **Not now** and **Take the guided tutorial**. The choice is saved in `%LOCALAPPDATA%\CentralInstalacaoVisual\tutorial.json`, so this first-run box does not appear again on later launches.
+
+![Complete tutorial box on first launch](docs/preview-tutorial-en.png)
+
+### Guided tutorial through the tool
+
+Choosing **Take the guided tutorial** opens a guided tutorial card that walks you through 7 steps — catalog, adding files, selecting and configuring, installing or extracting, More options, backups/undo/status and themes/language/help. Each step highlights the matching control in the window and can be navigated with **Back**, **Next**, **Finish** or **Exit tutorial**, as well as the `←`/`→` arrows and `Esc`.
+
+![Guided tutorial highlighting the More options menu](docs/preview-tour-en.png)
+
+### Tutorial always available in More options
+
+The complete tutorial can also be opened at any time from **More options → Help → Installation Center tutorial…** or with the **Open full tutorial** button in the Help window (`F1`). All content, buttons, the guided tour and status messages exist in **English** and **Portuguese (Brazil)**, follow the active Light/Dark theme and share the same visual identity as the other dialogs. While the queue is running, the tutorial can still be read, but the guided tour button is disabled.
 
 ## What's new in version 1.1.0
 
@@ -89,8 +110,8 @@ Text color pairs are checked for **WCAG AA** contrast (at least 4.5:1) in [`test
 
 ## Usage
 
-1. Download `CentralInstalacao.exe` from the [Releases](https://github.com/Miguel156/Automate-Installation-Center/releases/latest) page or the `CentralInstalacao-1.1.0-onefile.zip` bundle.
-2. Run `CentralInstalacao.exe`. Python, Pillow and 7-Zip are not required.
+1. Download `CentralInstalacao.exe` from the [Releases](https://github.com/Miguel156/Automate-Installation-Center/releases/latest) page or the `CentralInstalacao-1.2.0-onefile.zip` bundle.
+2. Run `CentralInstalacao.exe`. Python, Pillow and 7-Zip are not required. On first launch, it shows the complete tutorial and asks whether you want the guided tutorial through the tool.
 3. Click **＋ Add** and choose installers (`.exe`, `.msi`) or compressed files.
 4. Adjust each item as needed: arguments, extraction folder, password, shortcuts and icon.
 5. Select the programs you want and click **Install Selected**. Confirm the run.
@@ -98,7 +119,7 @@ Text color pairs are checked for **WCAG AA** contrast (at least 4.5:1) in [`test
 
 > Tip: right-click a card for the item menu, use **More options** for catalog actions, and press `F1` to see the shortcuts. The status bar confirms each action and can offer **Open folder** or **Undo**.
 
-Your data lives in `%LOCALAPPDATA%\CentralInstalacaoVisual` — catalog, preferences, theme, language, icons, logs and automatic backups. The application does not upload this data to the internet.
+Your data lives in `%LOCALAPPDATA%\CentralInstalacaoVisual` — catalog, preferences, theme, language, icons, logs, automatic backups and the tutorial preference. The application does not upload this data to the internet.
 
 ## Requirements
 
@@ -130,7 +151,7 @@ pip install -r requirements-build.txt
 python compilar.py --mode onefile
 ```
 
-The executable is written to `dist\onefile\CentralInstalacao.exe` and the bundle `CentralInstalacao-1.1.0-onefile.zip` is created at the project root. The build also produces `dist\onefile\Licencas`, `THIRD_PARTY_NOTICES.txt` and `build_manifest.json`. For a diagnostic console build, run `python compilar.py --mode onedir --console`.
+The executable is written to `dist\onefile\CentralInstalacao.exe` and the bundle `CentralInstalacao-1.2.0-onefile.zip` is created at the project root. The build also produces `dist\onefile\Licencas`, `THIRD_PARTY_NOTICES.txt` and `build_manifest.json`. For a diagnostic console build, run `python compilar.py --mode onedir --console`.
 
 The version shown in the window title, header badge and build manifest comes from `VERSION` in [`central_instalacao_visual.py`](central_instalacao_visual.py). The generated executable accepts `CentralInstalacao.exe --self-test` to validate profiles, the 7-Zip engine and password-protected extraction.
 
@@ -139,6 +160,7 @@ The version shown in the window title, header badge and build manifest comes fro
 | Path | Responsibility |
 | --- | --- |
 | [`central_instalacao_visual.py`](central_instalacao_visual.py) | Main window, catalog, queue, installation, translations and dialogs |
+| [`tutorial_central.py`](tutorial_central.py) | Complete tutorial and guided-tour content in Portuguese (Brazil) and English |
 | [`interface_central.py`](interface_central.py) | Fixed palettes, contrast, fonts and Canvas-drawn components |
 | [`perfis_instalacao.py`](perfis_instalacao.py) | Installer recognition and profile configuration editor |
 | [`runtime_recursos.py`](runtime_recursos.py) | Bundled 7-Zip engine, subprocesses, licenses and self-test |
