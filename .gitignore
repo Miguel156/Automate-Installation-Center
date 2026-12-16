@@ -1,21 +1,30 @@
+# Python e ambiente local
 .venv/
 __pycache__/
 *.pyc
+
+# Artefatos de build
 build/
 dist/
 *.spec
 central.manifest
 build_manifest.json
+CentralInstalacao-*.zip
+
+# Dados locais do usuário e logs
 catalogo.json
 catalogo.*.json
 preferencias.json
 aparencia.json
+tema.json
+idioma.json
 logs/
 icones/
 *.log
+
+# Rascunhos e helpers antigos de build (não fazem parte do repositório)
 *.backup-*.py
 backup-*/
-idioma.json 
 central_instalacao_visual - Copia.py
 etapa 2 tradução bckp.py
 Gerar_Debug.bat
@@ -23,3 +32,5 @@ Gerar_EXE.bat
 Iniciar_Fontes.bat
 Iniciar.bat
 LEIA-ME.txt
+COMO_TESTAR.txt
+Licencas/

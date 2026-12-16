@@ -8,6 +8,13 @@ from tkinter import ttk,filedialog,messagebox
 LIB=resource_path('perfis_instalacao.json')
 WARNING='ATENÇÃO o programa que você colocou possui argumentos de instalação silenciosos mas não pode ser verificado, quer adicionar os argumentos para esse programa?'
 
+def style_dialog(app,window):
+    """Aplica a barra de título do tema atual aos diálogos deste módulo."""
+    style=getattr(app,'_style_dialog',None)
+    if callable(style):
+        try:style(window)
+        except Exception:pass
+
 def load_profiles():
     data=load_profile_records()
     if not isinstance(data,list):raise ValueError('A biblioteca precisa ser uma lista JSON.')
@@ -71,6 +78,7 @@ def candidates(profiles,path,m):
 def inspect_dialog(app,path,g):
     previous=app.grab_current()
     w=tk.Toplevel(app);w.title('Identificando instalador');w.configure(bg=g['BG']);w.transient(app);w.grab_set()
+    style_dialog(app,w)
     ttk.Label(w,text='Consultando metadados e assinatura, sem executar o instalador…',wraplength=580).pack(padx=22,pady=(22,10))
     ttk.Label(w,text=Path(path).name,wraplength=580).pack(padx=22,pady=8)
     result={};q=queue.Queue()
@@ -90,6 +98,7 @@ def choose_candidate(app,pairs,g):
     if len(pairs)==1:return pairs[0]
     previous=app.grab_current()
     w=tk.Toplevel(app);w.title('Identificação ambígua');w.configure(bg=g['BG']);w.transient(app);w.grab_set()
+    style_dialog(app,w)
     ttk.Label(w,text='Mais de um perfil é possível. Escolha um para revisar ou continue manualmente.',wraplength=580).pack(padx=20,pady=15)
     var=tk.StringVar(value='Manual — não aplicar perfil')
     choices=['Manual — não aplicar perfil']+[p['name'] for p,e in pairs]
@@ -156,6 +165,7 @@ def integrate(App,g):
         msi=Path(item['source']).suffix.lower()=='.msi'
         w=tk.Toplevel(app);w.title('Configurar instalador — '+item['name']);w.configure(bg=g['BG']);w.transient(app);w.grab_set()
         width=min(930,max(600,app.winfo_screenwidth()-60));height=min(670,max(460,app.winfo_screenheight()-100));w.geometry(f'{width}x{height}')
+        style_dialog(app,w)
         ttk.Label(w,text='Instalador MSI' if msi else 'Instalador EXE',font=('Segoe UI',17,'bold')).pack(anchor='w',padx=20,pady=14)
         footer=tk.Frame(w,bg=g['BG']);footer.pack(side='bottom',fill='x',padx=20,pady=14)
         holder=tk.Frame(w,bg=g['BG']);holder.pack(fill='both',expand=True,padx=14)

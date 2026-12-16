@@ -1,101 +1,130 @@
-<img width="400" height="400" alt="Captura de tela 2026-10-23 150938" src="https://github.com/user-attachments/assets/07936ee9-aede-4246-8512-828cd532d30d" /> <img width="400" height="400" alt="Captura de tela 2026-10-23 150442" src="https://github.com/user-attachments/assets/5cf801b1-2ace-4223-86b1-58301068530b" />
-
-
-# English
-
-# Installation Center
-
-A graphical tool for Windows that centralizes the installation and extraction of programs, automating the repetitive work of unzipping, installing, and creating shortcuts.
-
-## 📦 What does it do?
-
-- **EXE and MSI Installation:** Runs installers with configurable silent installation arguments.
-- **Archive Extraction:** Unzips .zip, .7z, .rar, and other files, with password support.
-- **Installation Profiles:** Automatically identifies known installers and suggests the correct arguments (e.g., 7-Zip, WinRAR, VLC, etc.).
-- **Portable Shortcuts:** Creates desktop and Start menu shortcuts for programs that don't require installation.
-- **Customizable Interface:** Configurable background, buttons, boxes, and text colors. Portuguese and English support.
-- **Catalog Backup:** Allows you to export and import your program list to use on another computer.
-
-## 🚀 How to use
-
-1. Download the `.exe` file from the [Releases](https://github.com/Miguel156/Automate-Installation-Center/releases) section.
-2. Run `CentralInstalacao.exe`. No need to install Python, Pillow, or 7-Zip.
-3. Add your installers and compressed files.
-4. Configure each item (arguments, destination, password, etc.).
-5. Check the desired programs and click "Install Selected".
-
-## ⚠️ Known Limitations
-
-- Archive passwords are stored in **plain text** in the local catalog file. Do not use critical passwords.
-- The tool runs user-selected installers. It **is not an antivirus** and does not verify file security.
-- A recognized profile does not guarantee that a future version of the installer will accept the same arguments. Final responsibility lies with the user.
-- The interface is designed for screens with scaling up to 250%. At higher scales, it maintains maximum size to prevent controls from becoming inaccessible.
-
-## 🛠️ Technologies Used
-
-- **Python 3.10+** with a **Tkinter** graphical interface.
-- **7-Zip** (bundled into the executable) for archive extraction.
-- **Pillow** for loading PNG/JPG icons.
-- **PyInstaller** for packaging into a single Windows executable.
-
-## 🤝 How to contribute
-
-Contributions are welcome! If you find a bug or have a suggestion, open an [Issue](https://github.com/Miguel156/Automate-Installation-Center/issues).
-
-## 📄 License
-
-This project is licensed under the MIT License. See the [LICENSE](https://github.com/Miguel156/Automate-Installation-Center/blob/main/LICENSE) file for details.
-
----
-
-*This project was developed with the assistance of artificial intelligence.*
-
-
-# Português
-
 # Central de Instalação
 
-Uma ferramenta gráfica para Windows que centraliza a instalação e extração de programas, automatizando o trabalho repetitivo de descompactar, instalar e criar atalhos.
+[![Última versão](https://img.shields.io/github/v/release/Miguel156/Automate-Installation-Center?display_name=tag&style=flat-square)](https://github.com/Miguel156/Automate-Installation-Center/releases/latest)
+[![Licença: MIT](https://img.shields.io/badge/licen%C3%A7a-MIT-0B6B66?style=flat-square)](LICENSE)
+[![Windows 10 e 11](https://img.shields.io/badge/Windows-10%20%7C%2011-0B6B66?style=flat-square&logo=windows&logoColor=white)](#requisitos)
+[![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-0B6B66?style=flat-square&logo=python&logoColor=white)](#desenvolvimento)
+[![Testes](https://github.com/Miguel156/Automate-Installation-Center/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/Miguel156/Automate-Installation-Center/actions/workflows/tests.yml)
 
-## 📦 O que ela faz?
+**Instale, extraia e organize seus programas no Windows em um só lugar — agora com temas Claro e Escuro fixos, feitos para durar.**
 
-- **Instalação de EXE e MSI:** Executa instaladores com argumentos de instalação silenciosa configuráveis.
-- **Extração de Compactados:** Descompacta arquivos .zip, .7z, .rar e outros, com suporte a senha.
-- **Perfis de Instalação:** Identifica automaticamente instaladores conhecidos e sugere os argumentos corretos (ex: 7-Zip, WinRAR, VLC, etc.).
-- **Atalhos para Portáteis:** Cria atalhos na área de trabalho e no menu Iniciar para programas que não precisam de instalação.
-- **Interface Personalizável:** Cores de fundo, botões, caixas e letras configuráveis. Suporte a Português e Inglês.
-- **Backup do Catálogo:** Permite exportar e importar sua lista de programas para usar em outro computador.
+**Português (Brasil)** | [English](README.en.md)
 
-## 🚀 Como usar
+| Claro | Escuro |
+| :---: | :---: |
+| ![Central de Instalação no tema claro](docs/preview-light.png) | ![Central de Instalação no tema escuro](docs/preview-dark.png) |
 
-1. Baixe o arquivo `.exe` na seção [Releases](https://github.com/Miguel156/Automate-Installation-Center/releases).
-2. Execute o `CentralInstalacao.exe`. Não é necessário instalar Python, Pillow ou 7-Zip.
-3. Adicione seus instaladores e arquivos compactados.
-4. Configure cada item (argumentos, destino, senha, etc.).
-5. Marque os programas desejados e clique em "Instalar selecionados".
+## Em resumo
 
-## ⚠️ Limitações Conhecidas
+| | |
+| --- | --- |
+| **Versão** | 1.0.0 |
+| **Plataforma** | Windows 10 e 11 (x64) |
+| **Interface** | Python + Tkinter |
+| **Temas** | Claro e Escuro, com paletas fixas |
+| **Idiomas** | Português (Brasil) e Inglês |
+| **Distribuição** | `CentralInstalacao.exe` (arquivo único) |
+| **Licença** | MIT |
 
-- As senhas dos compactados são salvas em **texto simples** no arquivo de catálogo local. Não use senhas críticas.
-- A ferramenta executa instaladores escolhidos pelo usuário. Ela **não é um antivírus** e não verifica a segurança dos arquivos.
-- Um perfil reconhecido não garante que uma versão futura do instalador aceite os mesmos argumentos. A responsabilidade final é do usuário.
-- A interface foi projetada para telas com escala até 250%. Em escalas maiores, ela mantém o tamanho máximo para evitar que os controles fiquem inacessíveis.
+A **Central de Instalação** reúne instaladores EXE/MSI, arquivos compactados e programas portáteis em um único catálogo. Ela executa instalações silenciosas, extrai pacotes com senha, cria atalhos e mantém uma fila com progresso e log. O executável é autossuficiente: não é preciso instalar Python, Pillow ou 7-Zip na máquina de destino.
 
-## 🛠️ Tecnologias Utilizadas
+## Recursos
 
-- **Python 3.10+** com interface gráfica em **Tkinter**.
-- **7-Zip** (integrado ao executável) para extração de compactados.
-- **Pillow** para carregamento de ícones PNG/JPG.
-- **PyInstaller** para empacotamento em um único executável para Windows.
+- **Instalação de EXE e MSI** — executa instaladores com argumentos silenciosos configuráveis; em MSI, usa modo silencioso ou passivo, com log detalhado.
+- **Extração de compactados** — `.zip`, `.7z`, `.rar`, `.tar`, `.gz`, `.bz2` e `.xz`, com suporte a senha, usando o motor 7-Zip integrado.
+- **Perfis de instalador** — reconhece arquivos conhecidos (7-Zip, WinRAR, VLC, Chrome e outros) e sugere os argumentos corretos. Você confirma antes de aplicar.
+- **Fila e acompanhamento** — processa os itens em sequência, com progresso, parada após o item atual e registro em tempo real.
+- **Atalhos para portáteis** — cria atalhos na área de trabalho e na lista do menu Iniciar para programas extraídos.
+- **Catálogo portátil** — backup e importação em JSON, com opção de mesclar ou substituir; aceita ícone personalizado por item.
+- **Dois temas fixos e interface bilíngue** — temas Claro e Escuro com a mesma identidade visual, em Português e Inglês.
+- **Sem surpresas ao adicionar** — nada é executado apenas ao cadastrar um arquivo. A execução da fila sempre pede confirmação.
 
-## 🤝 Como contribuir
+## Temas
 
-Contribuições são bem-vindas! Se você encontrar um bug ou tiver uma sugestão, abra uma [Issue](https://github.com/Miguel156/Automate-Installation-Center/issues).
+A renovação visual usa uma identidade própria em dois modos fixos. Não existe mais seletor de cores: você escolhe apenas entre **Claro** e **Escuro**, e a preferência é salva entre as execuções. Na primeira abertura, o app acompanha o modo claro ou escuro do Windows.
 
-## 📄 Licença
+| Tema | Fundo | Superfície | Texto | Acento |
+| --- | --- | --- | --- | --- |
+| **Claro** | `#F2F6F5` | `#FFFFFF` | `#102A2E` | `#0B6B66` |
+| **Escuro** | `#0B181B` | `#13292E` | `#ECF7F4` | `#5ED3C7` |
 
-Este projeto está licenciado sob a licença MIT. Veja o arquivo [LICENSE](https://github.com/Miguel156/Automate-Installation-Center/blob/main/LICENSE) para mais detalhes.
+Os pares de texto da interface são verificados para contraste **WCAG AA** (mínimo 4,5:1) em [`tests/test_interface_central.py`](tests/test_interface_central.py). Os cartões, botões em pílula, ícones arredondados, caixas de seleção e seletores de tema/idioma são desenhados diretamente em Tkinter, sem bibliotecas extras de interface. A barra de título do Windows também acompanha o tema.
 
----
+## Como usar
+
+1. Baixe `CentralInstalacao.exe` na página de [Releases](https://github.com/Miguel156/Automate-Installation-Center/releases/latest) ou o pacote `CentralInstalacao-1.0.0-onefile.zip`.
+2. Execute `CentralInstalacao.exe`. Não é necessário instalar Python, Pillow ou 7-Zip.
+3. Clique em **＋ Adicionar** e escolha instaladores (`.exe`, `.msi`) ou arquivos compactados.
+4. Ajuste cada item conforme necessário: argumentos, pasta de extração, senha, atalhos e ícone.
+5. Marque os programas desejados e clique em **Instalar selecionados**. Confirme a execução.
+6. Acompanhe a fila, o log e o resultado de cada item. Para interromper com segurança, use **Parar após o item atual**.
+
+Seus dados ficam em `%LOCALAPPDATA%\CentralInstalacaoVisual` — catálogo, preferências, tema, idioma, ícones e logs. O aplicativo não envia esses dados para a internet.
+
+## Requisitos
+
+- **Para usar o executável:** Windows 10 ou 11 x64. Python, Pillow e 7-Zip já estão incluídos. Alguns instaladores podem pedir permissão de administrador (UAC), acesso à internet ou reinicialização.
+- **Para rodar a partir do código:** Python 3.10 ou superior com Tkinter e Pillow 10 ou superior (`pip install -r requirements.txt`). O motor 7-Zip x64 do projeto fica em `vendor/7zip`.
+- **Para gerar o executável:** Python x64, pacotes de `requirements-build.txt` (Pillow e PyInstaller) e uma instalação oficial do 7-Zip x64 — detectada em `Program Files` ou indicada com `--sevenzip`.
+
+## Desenvolvimento
+
+```powershell
+git clone https://github.com/Miguel156/Automate-Installation-Center.git
+cd Automate-Installation-Center
+py -3 -m venv .venv
+.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+python central_instalacao_visual.py
+```
+
+Para executar os testes:
+
+```powershell
+python -m unittest discover -s tests -v
+```
+
+Para gerar o executável e o pacote de distribuição:
+
+```powershell
+pip install -r requirements-build.txt
+python compilar.py --mode onefile
+```
+
+O executável fica em `dist\onefile\CentralInstalacao.exe` e o pacote `CentralInstalacao-1.0.0-onefile.zip` é criado na raiz do projeto. O build também gera `dist\onefile\Licencas`, o aviso `THIRD_PARTY_NOTICES.txt` e o `build_manifest.json`. Para uma versão de diagnóstico com console, use `python compilar.py --mode onedir --console`.
+
+A versão exibida no título da janela, no selo do cabeçalho e no manifesto do build vem de `VERSION`, em [`central_instalacao_visual.py`](central_instalacao_visual.py). O pacote gerado aceita `CentralInstalacao.exe --self-test` para validar perfis, motor 7-Zip e extração com senha.
+
+### Estrutura do projeto
+
+| Caminho | Responsabilidade |
+| --- | --- |
+| [`central_instalacao_visual.py`](central_instalacao_visual.py) | Janela principal, catálogo, fila, instalação, tradução e diálogos |
+| [`interface_central.py`](interface_central.py) | Paletas fixas, contraste, fontes e componentes desenhados em Canvas |
+| [`perfis_instalacao.py`](perfis_instalacao.py) | Reconhecimento de instaladores e editor de configuração de perfis |
+| [`runtime_recursos.py`](runtime_recursos.py) | Motor 7-Zip embutido, subprocessos, licenças e autoteste |
+| [`compilar.py`](compilar.py) | Build Windows com PyInstaller |
+| [`assets/`](assets) | Ícone da marca em ICO e PNG |
+| [`docs/`](docs) | Capturas reais da interface usadas nesta página |
+| [`tests/`](tests) | Testes de contrato, contraste e traduções |
+| [`vendor/7zip/`](vendor/7zip) | Motor 7-Zip x64 e DLL |
+| [`third_party_licenses/`](third_party_licenses) | Textos de licença de terceiros |
+
+## Segurança e limitações
+
+- As senhas dos arquivos compactados são salvas em **texto simples** no catálogo local. Não use senhas críticas.
+- O app executa os instaladores escolhidos por você. Ele **não é um antivírus** e não verifica a segurança dos arquivos. Use apenas arquivos de origem confiável.
+- Um perfil reconhecido não garante que uma versão futura do instalador aceite os mesmos argumentos. Confira o log e o resultado de cada execução.
+- Revise os itens importados de um backup: os caminhos salvos podem não existir neste computador.
+- A interface foi pensada para escalas de tela de até 250%. Acima disso, ela limita a escala do conteúdo para manter os controles acessíveis.
+- Os avisos de terceiros acompanham o projeto em [`THIRD_PARTY_NOTICES.txt`](THIRD_PARTY_NOTICES.txt) e na pasta [`third_party_licenses/`](third_party_licenses).
+
+## Contribuindo
+
+Sugestões e correções são bem-vindas. Abra uma [Issue](https://github.com/Miguel156/Automate-Installation-Center/issues) ou envie um Pull Request descrevendo o problema e como testar a mudança. Antes de enviar, rode `python -m unittest discover -s tests -v`.
+
+## Licença
+
+Distribuído sob a licença [MIT](LICENSE). © 2026 Miguel156.
 
 *Este projeto foi desenvolvido com o auxílio de inteligência artificial.*

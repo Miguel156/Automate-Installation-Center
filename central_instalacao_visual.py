@@ -2,59 +2,74 @@ import os, sys, json, queue, threading, subprocess, shutil, datetime, base64, uu
 from pathlib import Path
 from runtime_recursos import find_7zip, run_process, spawn_process, open_licenses, self_test
 import tkinter as tk
-from tkinter import ttk, filedialog, messagebox, colorchooser
+from tkinter import ttk, filedialog, messagebox
+import interface_central as ui
 try:
     from PIL import Image, ImageTk, ImageOps
 except ImportError:
     Image = ImageTk = ImageOps = None
 
-VERSION='0.9.0 — cores personalizáveis'
+VERSION = '1.0.0'
 OLD_ROOT=Path(os.environ.get('LOCALAPPDATA',str(Path.home())))/'CentralInstalacao'
 ROOT=OLD_ROOT.with_name('CentralInstalacaoVisual')
 ROOT.mkdir(parents=True,exist_ok=True)
 LOGS=ROOT/'logs';LOGS.mkdir(exist_ok=True)
 ICONS=ROOT/'icones';ICONS.mkdir(exist_ok=True)
 CONFIG=ROOT/'catalogo.json';SETTINGS=ROOT/'preferencias.json'
-APARENCIA_FILE=ROOT/'aparencia.json'
+TEMA_FILE=ROOT/'tema.json'
 LANG_FILE=ROOT/'idioma.json'
 ACTIONS=['Instalar','Extrair','Extrair e instalar']
 ARCHIVES=('.zip','.7z','.rar','.tar','.gz','.bz2','.xz')
 
-# Paleta padrão (Chumbo) — será sobrescrita pelas escolhas do usuário
-BG="#202125";PANEL='#202125';CARD='#33363c';HOVER='#41454c';TEXT='#f2f3f5';MUTED="#d9dee7";BLUE='#788da5';BORDER='#565c66'
 def write_json(p,data):
     tmp=p.with_suffix('.tmp');tmp.write_text(json.dumps(data,ensure_ascii=False,indent=2),encoding='utf-8');tmp.replace(p)
 
-def load_custom_palette():
-    """Carrega as cores personalizadas do usuário, se existirem."""
+# Paletas oficiais fixas (Claro / Escuro), definidas em interface_central.
+# As variáveis abaixo continuam disponíveis para os módulos e estilos ttk.
+THEME_NAME = 'light'
+THEME = ui.PALETTES[THEME_NAME]
+BG = PANEL = CARD = HOVER = TEXT = MUTED = BLUE = BORDER = ''
+
+def select_theme(name):
+    """Seleciona uma das duas paletas fixas e atualiza os apelidos globais."""
+    global THEME_NAME, THEME, BG, PANEL, CARD, HOVER, TEXT, MUTED, BLUE, BORDER
+    if name not in ui.PALETTES:
+        name = ui.DEFAULT_THEME
+    THEME_NAME = name
+    THEME = ui.PALETTES[name]
+    BG = THEME['bg']; PANEL = THEME['panel']; CARD = THEME['card']; HOVER = THEME['hover']
+    TEXT = THEME['text']; MUTED = THEME['muted']; BLUE = THEME['accent']; BORDER = THEME['border']
+    return THEME
+
+def system_theme():
+    """Lê o modo claro/escuro do Windows; usa o claro quando indisponível."""
     try:
-        data=json.loads(APARENCIA_FILE.read_text(encoding='utf-8'))
-        if isinstance(data,dict) and 'palette' in data:
-            p=data['palette']
-            if all(k in p for k in ('bg','card','button','text')):
-                return p
+        import winreg
+        with winreg.OpenKey(winreg.HKEY_CURRENT_USER,r'Software\Microsoft\Windows\CurrentVersion\Themes\Personalize') as key:
+            value,_ = winreg.QueryValueEx(key,'AppsUseLightTheme')
+            return 'light' if value else 'dark'
+    except (OSError, ImportError, ValueError, TypeError):
+        return ui.DEFAULT_THEME
+
+def load_theme():
+    """Carrega o tema oficial salvo; na primeira execução segue o Windows."""
+    try:
+        data = json.loads(TEMA_FILE.read_text(encoding='utf-8'))
+        name = data.get('theme') if isinstance(data,dict) else None
+        if name in ui.PALETTES:
+            return name
     except (OSError,ValueError,AttributeError,TypeError):
         pass
-    return None
+    return system_theme()
 
-def save_custom_palette(palette):
+def save_theme(name):
     try:
-        write_json(APARENCIA_FILE,{'palette':palette})
+        write_json(TEMA_FILE,{'theme':name})
         return None
     except OSError as exc:
         return exc
 
-def apply_palette(palette):
-    """Aplica a paleta globalmente (variáveis do módulo)."""
-    global BG,PANEL,CARD,HOVER,TEXT,MUTED,BLUE,BORDER
-    BG=palette['bg']
-    CARD=palette['card']
-    HOVER=palette.get('hover',palette['card'])
-    PANEL=palette.get('panel',palette['card'])
-    TEXT=palette['text']
-    MUTED=palette.get('muted',palette['text'])
-    BLUE=palette.get('accent',palette['button'])
-    BORDER=palette.get('border',palette['button'])
+select_theme(load_theme())
 
 def configured_root():
     try:
@@ -108,12 +123,11 @@ foreach ($folder in $folders) {
 # ================== SISTEMA DE TRADUÇÃO ==================
 TRANSLATIONS = {
     'pt': {
-        'app_title': 'Central de instalação',
-        'app_icon': '⚙',
-        'header_title': 'Automação de instalação',
-        'header_subtitle': 'Selecione os programas e clique em Instalar selecionados.',
-        'btn_add': '＋ Adicionar',
-        'btn_configure': 'Configurar item',
+        'app_title': 'Central de Instalação',
+        'header_title': 'Central de Instalação',
+        'header_subtitle': 'Instale, extraia e organize seus programas em um só lugar.',
+        'btn_add': '＋  Adicionar',
+        'btn_configure': 'Configurar',
         'btn_open_item_folder': 'Pasta do item',
         'btn_open_root_folder': 'Pasta raiz',
         'btn_more_options': 'Mais opções ▾',
@@ -123,11 +137,15 @@ TRANSLATIONS = {
         'progress_count': '{done}/{total} concluídos',
         'btn_open_logs': 'Abrir logs',
         'log_title': 'Log de instalação',
+        'log_welcome': 'Central de Instalação v{version}  ·  pronta para uso.',
         'status_ready': 'Pronto. Nenhum pacote é executado ao adicioná-lo.',
-        'appearance_label': 'Aparência',
         'language_label': 'Idioma',
-        'theme_blue': 'Azul',
-        'theme_gray': 'Chumbo',
+        'theme_label': 'Tema',
+        'theme_light': 'Claro',
+        'theme_dark': 'Escuro',
+        'root_label': 'Pasta raiz',
+        'empty_title': 'Seu catálogo está vazio',
+        'empty_body': 'Adicione instaladores EXE ou MSI e arquivos compactados para começar.\nNada é executado ao adicionar.',
         'menu_backup': 'Fazer backup do catálogo...',
         'menu_import': 'Importar catálogo de backup...',
         'menu_change_root': 'Alterar pasta raiz',
@@ -135,7 +153,6 @@ TRANSLATIONS = {
         'menu_open_catalog': 'Abrir pasta do catálogo visual',
         'menu_remove': 'Remover item do catálogo',
         'menu_about': 'Sobre / licenças de terceiros',
-        'catalog_empty': 'Seu catálogo está vazio.\nClique em ＋ Adicionar para selecionar instaladores e compactados.',
         'card_exe': 'EXE',
         'card_msi': 'MSI',
         'card_zip': 'ZIP',
@@ -184,6 +201,7 @@ TRANSLATIONS = {
         'msg_format_title': 'Formato',
         'msg_edit_title': 'Configurar programa',
         'msg_edit_window': 'Configurar — {name}',
+        'edit_subtitle': 'Ajuste os dados do pacote e as opções de execução.',
         'field_name': 'Nome',
         'field_description': 'Descrição (opcional)',
         'field_source': 'Arquivo de origem',
@@ -238,33 +256,16 @@ TRANSLATIONS = {
         'shortcut_failed': 'AVISO de atalho: {exc}',
         'error_prefix': 'ERRO — {exc}',
         'theme_saved_error': 'Tema aplicado, mas não foi possível salvar: {exc}',
-        'theme_saved_error_title': 'Aparência',
+        'theme_saved_error_title': 'Tema',
         'lang_saved_error': 'Idioma alterado, mas não foi possível salvar: {exc}',
         'lang_saved_error_title': 'Idioma',
-        # NOVAS CHAVES DA ETAPA 3
-        'btn_appearance': '🎨 Aparência',
-        'appearance_window_title': 'Personalizar Aparência',
-        'appearance_intro': 'Escolha as cores abaixo. As alterações são aplicadas imediatamente.',
-        'appearance_bg': 'Fundo da janela',
-        'appearance_card': 'Caixas / cartões',
-        'appearance_button': 'Botões',
-        'appearance_text': 'Letras',
-        'appearance_reset': 'Restaurar padrão',
-        'appearance_apply': 'Aplicar',
-        'appearance_close': 'Fechar',
-        'appearance_choose': 'Escolher cor',
-        'appearance_saved': 'Aparência salva com sucesso.',
-        'appearance_saved_title': 'Aparência',
-        'appearance_error': 'Não foi possível salvar: {exc}',
-        'appearance_error_title': 'Erro',
     },
     'en': {
         'app_title': 'Installation Center',
-        'app_icon': '⚙',
-        'header_title': 'Installation Automation',
-        'header_subtitle': 'Select programs and click Install Selected.',
-        'btn_add': '＋ Add',
-        'btn_configure': 'Configure item',
+        'header_title': 'Installation Center',
+        'header_subtitle': 'Install, extract and organize your programs in one place.',
+        'btn_add': '＋  Add',
+        'btn_configure': 'Configure',
         'btn_open_item_folder': 'Item folder',
         'btn_open_root_folder': 'Root folder',
         'btn_more_options': 'More options ▾',
@@ -274,11 +275,15 @@ TRANSLATIONS = {
         'progress_count': '{done}/{total} completed',
         'btn_open_logs': 'Open logs',
         'log_title': 'Installation log',
+        'log_welcome': 'Installation Center v{version}  ·  ready to use.',
         'status_ready': 'Ready. No package is executed when added.',
-        'appearance_label': 'Appearance',
         'language_label': 'Language',
-        'theme_blue': 'Blue',
-        'theme_gray': 'Graphite',
+        'theme_label': 'Theme',
+        'theme_light': 'Light',
+        'theme_dark': 'Dark',
+        'root_label': 'Root folder',
+        'empty_title': 'Your catalog is empty',
+        'empty_body': 'Add EXE or MSI installers and compressed files to get started.\nNothing runs when you add them.',
         'menu_backup': 'Backup catalog...',
         'menu_import': 'Import catalog backup...',
         'menu_change_root': 'Change root folder',
@@ -286,7 +291,6 @@ TRANSLATIONS = {
         'menu_open_catalog': 'Open visual catalog folder',
         'menu_remove': 'Remove item from catalog',
         'menu_about': 'About / third-party licenses',
-        'catalog_empty': 'Your catalog is empty.\nClick ＋ Add to select installers and archives.',
         'card_exe': 'EXE',
         'card_msi': 'MSI',
         'card_zip': 'ZIP',
@@ -335,6 +339,7 @@ TRANSLATIONS = {
         'msg_format_title': 'Format',
         'msg_edit_title': 'Configure program',
         'msg_edit_window': 'Configure — {name}',
+        'edit_subtitle': 'Adjust the package details and execution options.',
         'field_name': 'Name',
         'field_description': 'Description (optional)',
         'field_source': 'Source file',
@@ -389,25 +394,9 @@ TRANSLATIONS = {
         'shortcut_failed': 'Shortcut WARNING: {exc}',
         'error_prefix': 'ERROR — {exc}',
         'theme_saved_error': 'Theme applied, but could not save: {exc}',
-        'theme_saved_error_title': 'Appearance',
+        'theme_saved_error_title': 'Theme',
         'lang_saved_error': 'Language changed, but could not save: {exc}',
         'lang_saved_error_title': 'Language',
-        # NEW KEYS STAGE 3
-        'btn_appearance': '🎨 Appearance',
-        'appearance_window_title': 'Customize Appearance',
-        'appearance_intro': 'Choose the colors below. Changes are applied immediately.',
-        'appearance_bg': 'Window background',
-        'appearance_card': 'Boxes / cards',
-        'appearance_button': 'Buttons',
-        'appearance_text': 'Text',
-        'appearance_reset': 'Restore default',
-        'appearance_apply': 'Apply',
-        'appearance_close': 'Close',
-        'appearance_choose': 'Choose color',
-        'appearance_saved': 'Appearance saved successfully.',
-        'appearance_saved_title': 'Appearance',
-        'appearance_error': 'Could not save: {exc}',
-        'appearance_error_title': 'Error',
     }
 }
 
@@ -441,219 +430,265 @@ def tr(key, **kwargs):
 
 class App(tk.Tk):
     def __init__(self):
-        super().__init__();self._setup_scale_limit();self.title(tr('app_title')+' — '+VERSION);self.geometry('1160x850');self.minsize(760,560);self.configure(bg=BG)
-        # Carrega paleta personalizada, se existir
-        custom = load_custom_palette()
-        if custom:
-            apply_palette(custom)
-            self.configure(bg=BG)
-        self.busy=False;self.items=[];self.active=None;self.events=queue.Queue();self.stop=threading.Event();self.controls=[];self.checks=[];self.images={};self.columns=2
+        super().__init__()
+        self._setup_scale_limit()
+        self.geometry('1160x850')
+        self.minsize(760,560)
+        self.fonts=ui.resolve_fonts(self)
+        select_theme(load_theme())
+        self.configure(bg=BG)
+        self._apply_window_icon()
+        self.busy=False
+        self.items=[]
+        self.active=None
+        self.events=queue.Queue()
+        self.stop=threading.Event()
+        self.controls=[]
+        self.checks=[]
+        self.images={}
+        self._log_lines=[]
+        self.columns=2
         self.logfile=LOGS/(datetime.datetime.now().strftime('%Y%m%d-%H%M%S-%f')+'.log')
-        self.base=configured_root();self.setup_styles()
-        self._rebuild_ui_after_theme()
-        self.after(100,self.poll)
-    def _init_appearance(self,header):
-        selector=tk.Frame(header,bg=BG)
-        selector.pack(side='right',anchor='ne',padx=(12,0),pady=4)
-        lang_frame=tk.Frame(selector,bg=BG);lang_frame.pack(anchor='e',pady=(0,6))
-        tk.Label(lang_frame,text=tr('language_label'),bg=BG,fg=MUTED,font=('Segoe UI',9)).pack(side='left',padx=(0,6))
-        self._lang_value=tk.StringVar(value={'pt':'Português','en':'English'}.get(CURRENT_LANG,'Português'))
-        self._lang_selector=ttk.Combobox(lang_frame,textvariable=self._lang_value,values=('Português','English'),state='readonly',width=10)
-        self._lang_selector.pack(side='left')
-        self._lang_selector.bind('<<ComboboxSelected>>',self._choose_language)
-        self.controls.append(self._lang_selector)
-        theme_frame=tk.Frame(selector,bg=BG);theme_frame.pack(anchor='e')
-        tk.Label(theme_frame,text=tr('appearance_label'),bg=BG,fg=MUTED,font=('Segoe UI',9)).pack(side='left',padx=(0,6))
-        self._appearance_btn=self.button(theme_frame,tr('btn_appearance'),self.open_appearance_window)
-        self._appearance_btn.pack(side='left')
-        self.controls.append(self._appearance_btn)
-    def _choose_language(self,event=None):
-        if self.busy:return
-        global CURRENT_LANG
-        mapping={'Português':'pt','English':'en'}
-        new_lang=mapping.get(self._lang_value.get(),'pt')
-        if new_lang==CURRENT_LANG:return
-        CURRENT_LANG=new_lang
-        err=_save_language(new_lang)
-        if err:messagebox.showwarning(tr('lang_saved_error_title'),tr('lang_saved_error',exc=str(err)))
+        self.base=configured_root()
+        self.setup_styles()
         self._rebuild_ui()
+        self.load_catalog()
+        self.refresh()
+        self.protocol('WM_DELETE_WINDOW',self.close)
+        self.bind('<Configure>',self._queue_layout,add='+')
+        self.after(100,self.poll)
+        self.after(120,self._fit_readable_window)
+        self.after(1800,self._watch_scale_changes)
+
+    def _apply_window_icon(self):
+        base=Path(getattr(sys,'_MEIPASS',Path(__file__).resolve().parent))
+        icon=base/'assets'/'central.ico'
+        try:
+            if icon.is_file():self.iconbitmap(default=str(icon))
+        except (OSError,tk.TclError):
+            pass
+
+    def _style_titlebar(self,window=None):
+        """Aplica as cores do tema à barra de título nativa (janela ou diálogo)."""
+        if sys.platform!='win32':return
+        try:
+            import ctypes
+            from ctypes import wintypes
+            window=window or self
+            user32=ctypes.WinDLL('user32',use_last_error=True)
+            user32.GetParent.argtypes=[wintypes.HWND];user32.GetParent.restype=wintypes.HWND
+            hwnd=user32.GetParent(window.winfo_id()) or window.winfo_id()
+            value=ctypes.c_int(1 if THEME_NAME=='dark' else 0)
+            dwmapi=ctypes.WinDLL('dwmapi',use_last_error=True)
+            dwmapi.DwmSetWindowAttribute.argtypes=[wintypes.HWND,wintypes.DWORD,ctypes.c_void_p,wintypes.DWORD]
+            dwmapi.DwmSetWindowAttribute.restype=ctypes.c_long
+            for attribute in (20,19):
+                if dwmapi.DwmSetWindowAttribute(hwnd,attribute,ctypes.byref(value),ctypes.sizeof(value))==0:break
+            def colorref(name):
+                digits=THEME[name].lstrip('#')
+                red,green,blue=(int(digits[i:i+2],16) for i in (0,2,4))
+                return red|(green<<8)|(blue<<16)
+            for attribute,key in ((35,'bg'),(36,'text'),(34,'border')):
+                color=ctypes.c_uint(colorref(key))
+                dwmapi.DwmSetWindowAttribute(hwnd,attribute,ctypes.byref(color),ctypes.sizeof(color))
+            user32.SetWindowPos.argtypes=[wintypes.HWND,wintypes.HWND,ctypes.c_int,ctypes.c_int,ctypes.c_int,ctypes.c_int,wintypes.UINT]
+            user32.SetWindowPos(hwnd,None,0,0,0,0,0x0002|0x0001|0x0004|0x0020|0x0010)
+        except (OSError,AttributeError,TypeError,ValueError):
+            pass
+
+    def _style_dialog(self,window):
+        """Tenta aplicar o tema após o diálogo existir como janela nativa."""
+        self._style_titlebar(window)
+        window.after(80,lambda:self._style_titlebar(window) if window.winfo_exists() else None)
+
+    def _init_preferences(self,header):
+        """Idioma e tema ficam no canto superior direito, em dois seletores fixos."""
+        fonts=self.fonts;tokens=THEME
+        selector=tk.Frame(header,bg=BG)
+        selector.pack(side='right',anchor='ne',padx=(16,0),pady=2)
+        lang_row=tk.Frame(selector,bg=BG)
+        lang_row.pack(anchor='e',pady=(0,6))
+        tk.Label(lang_row,text=tr('language_label'),bg=BG,fg=MUTED,font=ui.font_tuple(fonts,'ui',9)).pack(side='left',padx=(0,8))
+        self._lang_selector=ui.SegmentedToggle(
+            lang_row,[('pt','PT'),('en','EN')],CURRENT_LANG,self._choose_language,
+            tokens=tokens,font=ui.font_tuple(fonts,'ui',9),bg=BG,
+        )
+        self._lang_selector.pack(side='left')
+        theme_row=tk.Frame(selector,bg=BG)
+        theme_row.pack(anchor='e')
+        tk.Label(theme_row,text=tr('theme_label'),bg=BG,fg=MUTED,font=ui.font_tuple(fonts,'ui',9)).pack(side='left',padx=(0,8))
+        self._theme_selector=ui.SegmentedToggle(
+            theme_row,[('light',tr('theme_light')),('dark',tr('theme_dark'))],
+            THEME_NAME,self._choose_theme,tokens=tokens,
+            font=ui.font_tuple(fonts,'ui',9),bg=BG,
+        )
+        self._theme_selector.pack(side='left')
+
+    def _choose_language(self,lang):
+        if self.busy:return False
+        global CURRENT_LANG
+        if lang not in ('pt','en') or lang==CURRENT_LANG:return False
+        CURRENT_LANG=lang
+        err=_save_language(lang)
+        self._rebuild_ui()
+        if err:messagebox.showwarning(tr('lang_saved_error_title'),tr('lang_saved_error',exc=str(err)))
+        return True
+
+    def _choose_theme(self,name):
+        if self.busy or name not in ui.PALETTES or name==THEME_NAME:return False
+        select_theme(name)
+        err=save_theme(name)
+        self.configure(bg=BG)
+        self.setup_styles()
+        self._rebuild_ui()
+        if err:messagebox.showwarning(tr('theme_saved_error_title'),tr('theme_saved_error',exc=str(err)))
+        return True
+
+    def _root_caption(self):
+        return tr('root_label')+'   ·   '+str(self.base)
+
     def _rebuild_ui(self):
         self.busy=False
         for w in self.winfo_children():
             w.destroy()
         self.controls=[];self.checks=[];self.images={}
-        self.title(tr('app_title')+' — '+VERSION)
-        header=tk.Frame(self,bg=BG);header.pack(fill='x',padx=24,pady=(22,12))
-        tk.Label(header,text=tr('app_icon'),font=('Segoe UI Symbol',34),fg=BLUE,bg=BG).pack(side='left',padx=(0,14))
-        titles=tk.Frame(header,bg=BG);titles.pack(side='left',fill='x',expand=True)
-        tk.Label(titles,text=tr('header_title'),font=('Segoe UI',23,'bold'),fg=TEXT,bg=BG).pack(anchor='w')
-        tk.Label(titles,text=tr('header_subtitle'),font=('Segoe UI',11),fg=MUTED,bg=BG).pack(anchor='w',pady=(4,0))
-        tools=tk.Frame(self,bg=BG);tools.pack(fill='x',padx=24,pady=(0,10));self._toolbar=tools
-        for text,cmd in [(tr('btn_add'),self.add),(tr('btn_configure'),self.edit),(tr('btn_open_item_folder'),self.open_destination),(tr('btn_open_root_folder'),self.open_root),(tr('btn_more_options'),self.more_menu)]:
-            b=self.button(tools,text,cmd);b.pack(side='left',padx=(0,7));self.controls.append(b)
-        self.root_text=tk.StringVar(value='Pasta raiz: '+str(self.base))
-        tk.Label(self,textvariable=self.root_text,anchor='w',fg=MUTED,bg=BG,font=('Segoe UI',9)).pack(fill='x',padx=26,pady=(0,8))
-        area=tk.Frame(self,bg=BORDER,bd=1);area.pack(fill='both',expand=True,padx=24)
+        self._toolbar_signature=None
+        self.configure(bg=BG)
+        self.title(tr('app_title')+' — v'+VERSION)
+        self._style_titlebar()
+        fonts=self.fonts;tokens=THEME
+
+        # Cabeçalho: marca, título + versão e seletores de idioma/tema.
+        header=tk.Frame(self,bg=BG)
+        header.pack(fill='x',padx=32,pady=(22,14))
+        self._init_preferences(header)
+        ui.create_brand_mark(header,tokens,size=46,bg=BG).pack(side='left',padx=(0,14))
+        titles=tk.Frame(header,bg=BG)
+        titles.pack(side='left',fill='x',expand=True)
+        title_row=tk.Frame(titles,bg=BG)
+        title_row.pack(anchor='w')
+        tk.Label(
+            title_row,text=tr('header_title'),font=ui.font_tuple(fonts,'display',23,'bold'),
+            fg=TEXT,bg=BG,
+        ).pack(side='left')
+        tk.Label(
+            title_row,text='v'+VERSION,font=ui.font_tuple(fonts,'ui',9,'bold'),
+            fg=tokens['on_accent_soft'],bg=tokens['accent_soft'],padx=9,pady=3,
+        ).pack(side='left',padx=(12,0),pady=(4,0))
+        tk.Label(
+            titles,text=tr('header_subtitle'),font=ui.font_tuple(fonts,'ui',10),
+            fg=MUTED,bg=BG,
+        ).pack(anchor='w',pady=(4,0))
+        tk.Frame(self,bg=BORDER,height=1).pack(fill='x',padx=32,pady=(0,14))
+
+        # Barra de ações.
+        tools=tk.Frame(self,bg=BG)
+        tools.pack(fill='x',padx=32,pady=(0,10))
+        self._toolbar=tools
+        actions=[
+            (tr('btn_add'),self.add,'soft'),
+            (tr('btn_configure'),self.edit,'secondary'),
+            (tr('btn_open_item_folder'),self.open_destination,'secondary'),
+            (tr('btn_open_root_folder'),self.open_root,'secondary'),
+            (tr('btn_more_options'),self.more_menu,'secondary'),
+        ]
+        for text,cmd,kind in actions:
+            b=self.button(tools,text,cmd,kind=kind)
+            b.pack(side='left',padx=(0,8))
+            self.controls.append(b)
+        self.root_text=tk.StringVar(value=self._root_caption())
+        tk.Label(
+            self,textvariable=self.root_text,anchor='w',fg=MUTED,bg=BG,
+            font=ui.font_tuple(fonts,'ui',9),
+        ).pack(fill='x',padx=34,pady=(0,10))
+
+        # Catálogo com rolagem.
+        area=tk.Frame(self,bg=BORDER,bd=1)
+        area.pack(fill='both',expand=True,padx=32)
         self.canvas=tk.Canvas(area,bg=PANEL,highlightthickness=0,height=280)
-        sb=ttk.Scrollbar(area,orient='vertical',command=self.canvas.yview);self.canvas.configure(yscrollcommand=sb.set)
-        sb.pack(side='right',fill='y');self.canvas.pack(side='left',fill='both',expand=True)
-        self.cards=tk.Frame(self.canvas,bg=PANEL);self.window=self.canvas.create_window((0,0),window=self.cards,anchor='nw')
-        self.cards.bind('<Configure>',lambda e:self.canvas.configure(scrollregion=self.canvas.bbox('all')))
-        self.canvas.bind('<Configure>',self.resize_cards)
-        self.bind('<MouseWheel>',self.mousewheel,add='+')
-        selection=tk.Frame(self,bg=BG);selection.pack(fill='x',padx=24,pady=10)
+        sb=ttk.Scrollbar(area,orient='vertical',command=self.canvas.yview)
+        self._catalog_scroll=sb
+        self.canvas.configure(yscrollcommand=sb.set)
+        self.canvas.pack(side='left',fill='both',expand=True)
+        self.cards=tk.Frame(self.canvas,bg=PANEL)
+        self.window=self.canvas.create_window((0,0),window=self.cards,anchor='nw')
+        self.cards.bind('<Configure>',self._on_cards_configure)
+        self.canvas.bind('<Configure>',self._on_canvas_configure)
+        self.bind('<MouseWheel>',self.mousewheel)
+
+        # Seleção e ação principal.
+        selection=tk.Frame(self,bg=BG)
+        selection.pack(fill='x',padx=32,pady=(12,10))
         self.allvar=tk.BooleanVar(value=False)
-        self.allcheck=tk.Checkbutton(selection,text=tr('btn_select_all'),variable=self.allvar,command=self.mark_all,bg=BG,fg=TEXT,activebackground=BG,activeforeground=TEXT,selectcolor=HOVER,font=('Segoe UI',11),cursor='hand2');self.allcheck.pack(side='left')
-        self.count=tk.StringVar();tk.Label(selection,textvariable=self.count,bg=BG,fg=MUTED).pack(side='right')
-        self.run=self.button(self,tr('btn_install'),self.start,primary=True);self.run.pack(fill='x',padx=24,ipady=7)
-        progressrow=tk.Frame(self,bg=BG);progressrow.pack(fill='x',padx=24,pady=(10,6))
-        self.progress=ttk.Progressbar(progressrow);self.progress.pack(side='left',fill='x',expand=True,padx=(0,12))
+        self.allcheck=ui.RoundCheck(
+            selection,self.allvar,self.mark_all,tokens=tokens,
+            font=ui.font_tuple(fonts,'ui',10),text=tr('btn_select_all'),bg=BG,size=20,
+        )
+        self.allcheck.pack(side='left')
+        self.count=tk.StringVar()
+        tk.Label(
+            selection,textvariable=self.count,bg=BG,fg=MUTED,
+            font=ui.font_tuple(fonts,'ui',9),
+        ).pack(side='right')
+        self.run=self.button(self,tr('btn_install'),self.start,primary=True)
+        self.run.pack(fill='x',padx=32)
+
+        # Progresso da fila.
+        progressrow=tk.Frame(self,bg=BG)
+        progressrow.pack(fill='x',padx=32,pady=(12,8))
+        self.progress=ttk.Progressbar(progressrow)
+        self.progress.pack(side='left',fill='x',expand=True,padx=(0,12),pady=5)
         self.progress_count=tk.StringVar(value='')
-        tk.Label(progressrow,textvariable=self.progress_count,bg=BG,fg=MUTED,font=('Segoe UI',9,'bold')).pack(side='left',padx=(0,12))
-        self.cancel=self.button(progressrow,tr('btn_stop'),self.stop.set);self.cancel.configure(state='disabled');self.cancel.pack(side='right')
-        loghead=tk.Frame(self,bg=BG);loghead.pack(fill='x',padx=24,pady=(4,5))
-        tk.Label(loghead,text=tr('log_title'),bg=BG,fg=TEXT,font=('Segoe UI',11,'bold')).pack(side='left')
-        self.button(loghead,tr('btn_open_logs'),lambda:os.startfile(LOGS)).pack(side='right')
-        logframe=tk.Frame(self,bg=BG);logframe.pack(fill='x',padx=24)
-        self.log=tk.Text(logframe,height=7,bg='#141519',fg='#d8dde5',font=('Consolas',10),wrap='word',state='disabled',relief='flat',padx=10,pady=8)
-        logs=ttk.Scrollbar(logframe,command=self.log.yview);self.log.configure(yscrollcommand=logs.set);logs.pack(side='right',fill='y');self.log.pack(side='left',fill='both',expand=True)
+        tk.Label(
+            progressrow,textvariable=self.progress_count,bg=BG,fg=MUTED,
+            font=ui.font_tuple(fonts,'ui',9,'bold'),
+        ).pack(side='left',padx=(0,12))
+        self.cancel=self.button(progressrow,tr('btn_stop'),self.stop.set,height=34)
+        self.cancel.configure(state='disabled')
+        self.cancel.pack(side='right')
+
+        # Registro de instalação (card escuro nas duas paletas).
+        loghead=tk.Frame(self,bg=BG)
+        loghead.pack(fill='x',padx=32,pady=(6,6))
+        tk.Label(
+            loghead,text=tr('log_title'),bg=BG,fg=TEXT,
+            font=ui.font_tuple(fonts,'ui',10,'bold'),
+        ).pack(side='left')
+        self.button(
+            loghead,tr('btn_open_logs'),lambda:os.startfile(LOGS),height=32,
+        ).pack(side='right')
+        logframe=tk.Frame(self,bg=tokens['log_bg'],highlightthickness=1,highlightbackground=BORDER,bd=0)
+        logframe.pack(fill='x',padx=32)
+        self.log=tk.Text(
+            logframe,height=4,bg=tokens['log_bg'],fg=tokens['log_fg'],
+            font=ui.font_tuple(fonts,'mono',9),wrap='word',state='disabled',relief='flat',
+            bd=0,padx=14,pady=10,insertbackground=tokens['log_fg'],
+            selectbackground=tokens['log_select'],selectforeground=tokens['log_fg'],
+            highlightthickness=0,
+        )
+        logs=ttk.Scrollbar(logframe,command=self.log.yview,style='Log.Vertical.TScrollbar')
+        self._log_scroll=logs
+        def sync_log_scroll(first,last):
+            logs.set(first,last)
+            needed=not(float(first)<=0.0 and float(last)>=1.0)
+            if needed and not logs.winfo_manager():logs.pack(side='right',fill='y',before=self.log)
+            elif not needed and logs.winfo_manager():logs.pack_forget()
+        self.log.pack(side='left',fill='both',expand=True)
+        self.log.configure(yscrollcommand=sync_log_scroll)
+        if not self._log_lines:
+            self._log_lines.append(tr('log_welcome',version=VERSION)+'\n')
+        self.log.configure(state='normal')
+        self.log.insert('end',''.join(self._log_lines))
+        self.log.see('end')
+        self.log.configure(state='disabled')
+        self.log.update_idletasks()
+        sync_log_scroll(*self.log.yview())
+
         self.info=tk.StringVar(value=tr('status_ready'))
-        tk.Label(self,textvariable=self.info,bg=BG,fg=MUTED,anchor='w').pack(fill='x',padx=24,pady=(8,14))
-        self._init_appearance(header)
-        self._reserve_footer(area,selection,progressrow,loghead,logframe)
-        self.after(180,self._layout_toolbar)
-        self.refresh()
-    def open_appearance_window(self):
-        """Abre a janela de personalização de cores (4 opções: fundo, caixas, botões, letras)."""
-        if self.busy:return
-        w=tk.Toplevel(self);w.title(tr('appearance_window_title'));w.configure(bg=BG);w.transient(self);w.grab_set();w.geometry('520x360');w.resizable(False,False)
-        tk.Label(w,text=tr('appearance_intro'),bg=BG,fg=TEXT,font=('Segoe UI',11),wraplength=480,justify='left').pack(anchor='w',padx=20,pady=(18,12))
-        # Carrega paleta atual
-        current=load_custom_palette() or {'bg':'#202125','card':'#33363c','button':'#3d424a','text':'#f2f3f5'}
-        vars={}
-        def make_row(label_key,key):
-            row=tk.Frame(w,bg=BG);row.pack(fill='x',padx=20,pady=6)
-            tk.Label(row,text=tr(label_key),bg=BG,fg=TEXT,font=('Segoe UI',10),width=20,anchor='w').pack(side='left')
-            var=tk.StringVar(value=current.get(key,'#000000'));vars[key]=var
-            preview=tk.Label(row,text='   ',bg=var.get(),width=4,relief='solid',bd=1);preview.pack(side='left',padx=(0,8))
-            def pick():
-                color=colorchooser.askcolor(color=var.get(),parent=w,title=tr('appearance_choose'))
-                if color and color[1]:
-                    var.set(color[1]);preview.configure(bg=color[1])
-            self.button(row,tr('appearance_choose'),pick).pack(side='left')
-        make_row('appearance_bg','bg')
-        make_row('appearance_card','card')
-        make_row('appearance_button','button')
-        make_row('appearance_text','text')
-        footer=tk.Frame(w,bg=BG);footer.pack(fill='x',padx=20,pady=(18,14),side='bottom')
-        def reset():
-            defaults={'bg':'#202125','card':'#33363c','button':'#3d424a','text':'#f2f3f5'}
-            # Atualiza as variáveis e as prévias visuais
-            for k,v in vars.items():
-                v.set(defaults[k])
-            for row in w.winfo_children():
-                if isinstance(row,tk.Frame):
-                    for c in row.winfo_children():
-                        if isinstance(c,tk.Label) and c.cget('relief')=='solid':
-                            # Descobre qual chave essa prévia representa olhando o texto do label ao lado
-                            pass
-            # Atualiza as prévias de forma direta: percorre os rows na ordem em que foram criados
-            preview_widgets=[]
-            for row in w.winfo_children():
-                if isinstance(row,tk.Frame):
-                    for c in row.winfo_children():
-                        if isinstance(c,tk.Label) and c.cget('relief')=='solid':
-                            preview_widgets.append(c)
-            keys_order=['bg','card','button','text']
-            for preview,key in zip(preview_widgets,keys_order):
-                preview.configure(bg=defaults[key])
-            # Salva a paleta padrão no arquivo
-            default_palette={
-                'bg':'#202125','card':'#33363c','panel':'#292b30','hover':'#41454c',
-                'button':'#3d424a','buttonhover':'#515863','text':'#f2f3f5','muted':'#bcc0c8',
-                'accent':'#788da5','border':'#565c66','log':'#141519',
-                'top':'#3b3f47','bottom':'#101114','glow':'#707782'
-            }
-            err=save_custom_palette(default_palette)
-            if err:
-                messagebox.showerror(tr('appearance_error_title'),tr('appearance_error',exc=str(err)),parent=w)
-                return
-            apply_palette(default_palette)
-            self.configure(bg=BG)
-            self.setup_styles()
-            self._rebuild_ui_after_theme()
-            w.destroy()
-        def apply():
-            palette={
-                'bg':vars['bg'].get(),
-                'card':vars['card'].get(),
-                'panel':vars['card'].get(),
-                'hover':vars['button'].get(),
-                'button':vars['button'].get(),
-                'buttonhover':vars['button'].get(),
-                'text':vars['text'].get(),
-                'muted':vars['text'].get(),
-                'accent':vars['button'].get(),
-                'border':vars['button'].get(),
-                'log':'#141519',
-                'top':vars['bg'].get(),
-                'bottom':vars['bg'].get(),
-                'glow':vars['card'].get(),
-            }
-            err=save_custom_palette(palette)
-            if err:messagebox.showerror(tr('appearance_error_title'),tr('appearance_error',exc=str(err)),parent=w);return
-            apply_palette(palette)
-            self.configure(bg=BG)
-            self.setup_styles()
-            self._rebuild_ui_after_theme()
-            w.destroy()
-        self.button(footer,tr('appearance_reset'),reset).pack(side='left')
-        self.button(footer,tr('appearance_close'),w.destroy).pack(side='left',padx=8)
-        self.button(footer,tr('appearance_apply'),apply).pack(side='right')
-    def _rebuild_ui_after_theme(self):
-        """Reconstrói a interface após mudar as cores, mantendo o mesmo idioma."""
-        self.busy=False
-        for w in self.winfo_children():
-            w.destroy()
-        self.controls=[];self.checks=[];self.images={}
-        self.title(tr('app_title')+' — '+VERSION)
-        header=tk.Frame(self,bg=BG);header.pack(fill='x',padx=24,pady=(22,12))
-        tk.Label(header,text=tr('app_icon'),font=('Segoe UI Symbol',34),fg=BLUE,bg=BG).pack(side='left',padx=(0,14))
-        titles=tk.Frame(header,bg=BG);titles.pack(side='left',fill='x',expand=True)
-        tk.Label(titles,text=tr('header_title'),font=('Segoe UI',23,'bold'),fg=TEXT,bg=BG).pack(anchor='w')
-        tk.Label(titles,text=tr('header_subtitle'),font=('Segoe UI',11),fg=MUTED,bg=BG).pack(anchor='w',pady=(4,0))
-        tools=tk.Frame(self,bg=BG);tools.pack(fill='x',padx=24,pady=(0,10));self._toolbar=tools
-        for text,cmd in [(tr('btn_add'),self.add),(tr('btn_configure'),self.edit),(tr('btn_open_item_folder'),self.open_destination),(tr('btn_open_root_folder'),self.open_root),(tr('btn_more_options'),self.more_menu)]:
-            b=self.button(tools,text,cmd);b.pack(side='left',padx=(0,7));self.controls.append(b)
-        self.root_text=tk.StringVar(value='Pasta raiz: '+str(self.base))
-        tk.Label(self,textvariable=self.root_text,anchor='w',fg=MUTED,bg=BG,font=('Segoe UI',9)).pack(fill='x',padx=26,pady=(0,8))
-        area=tk.Frame(self,bg=BORDER,bd=1);area.pack(fill='both',expand=True,padx=24)
-        self.canvas=tk.Canvas(area,bg=PANEL,highlightthickness=0,height=280)
-        sb=ttk.Scrollbar(area,orient='vertical',command=self.canvas.yview);self.canvas.configure(yscrollcommand=sb.set)
-        sb.pack(side='right',fill='y');self.canvas.pack(side='left',fill='both',expand=True)
-        self.cards=tk.Frame(self.canvas,bg=PANEL);self.window=self.canvas.create_window((0,0),window=self.cards,anchor='nw')
-        self.cards.bind('<Configure>',lambda e:self.canvas.configure(scrollregion=self.canvas.bbox('all')))
-        self.canvas.bind('<Configure>',self.resize_cards)
-        self.bind('<MouseWheel>',self.mousewheel,add='+')
-        selection=tk.Frame(self,bg=BG);selection.pack(fill='x',padx=24,pady=10)
-        self.allvar=tk.BooleanVar(value=False)
-        self.allcheck=tk.Checkbutton(selection,text=tr('btn_select_all'),variable=self.allvar,command=self.mark_all,bg=BG,fg=TEXT,activebackground=BG,activeforeground=TEXT,selectcolor=HOVER,font=('Segoe UI',11),cursor='hand2');self.allcheck.pack(side='left')
-        self.count=tk.StringVar();tk.Label(selection,textvariable=self.count,bg=BG,fg=MUTED).pack(side='right')
-        self.run=self.button(self,tr('btn_install'),self.start,primary=True);self.run.pack(fill='x',padx=24,ipady=7)
-        progressrow=tk.Frame(self,bg=BG);progressrow.pack(fill='x',padx=24,pady=(10,6))
-        self.progress=ttk.Progressbar(progressrow);self.progress.pack(side='left',fill='x',expand=True,padx=(0,12))
-        self.progress_count=tk.StringVar(value='')
-        tk.Label(progressrow,textvariable=self.progress_count,bg=BG,fg=MUTED,font=('Segoe UI',9,'bold')).pack(side='left',padx=(0,12))
-        self.cancel=self.button(progressrow,tr('btn_stop'),self.stop.set);self.cancel.configure(state='disabled');self.cancel.pack(side='right')
-        loghead=tk.Frame(self,bg=BG);loghead.pack(fill='x',padx=24,pady=(4,5))
-        tk.Label(loghead,text=tr('log_title'),bg=BG,fg=TEXT,font=('Segoe UI',11,'bold')).pack(side='left')
-        self.button(loghead,tr('btn_open_logs'),lambda:os.startfile(LOGS)).pack(side='right')
-        logframe=tk.Frame(self,bg=BG);logframe.pack(fill='x',padx=24)
-        self.log=tk.Text(logframe,height=7,bg='#141519',fg='#d8dde5',font=('Consolas',10),wrap='word',state='disabled',relief='flat',padx=10,pady=8)
-        logs=ttk.Scrollbar(logframe,command=self.log.yview);self.log.configure(yscrollcommand=logs.set);logs.pack(side='right',fill='y');self.log.pack(side='left',fill='both',expand=True)
-        self.info=tk.StringVar(value=tr('status_ready'))
-        tk.Label(self,textvariable=self.info,bg=BG,fg=MUTED,anchor='w').pack(fill='x',padx=24,pady=(8,14))
-        self._init_appearance(header)
+        tk.Label(
+            self,textvariable=self.info,bg=BG,fg=MUTED,anchor='w',
+            font=ui.font_tuple(fonts,'ui',9),
+        ).pack(fill='x',padx=32,pady=(8,14))
         self._reserve_footer(area,selection,progressrow,loghead,logframe)
         self.after(180,self._layout_toolbar)
         self.refresh()
@@ -729,13 +764,13 @@ class App(tk.Tk):
         info_label=next((w for w in self.pack_slaves() if isinstance(w,tk.Label) and str(w.cget('textvariable'))==str(self.info)),None)
         if info_label is None:return
         for widget in (area,selection,self.run,progressrow,loghead,logframe,info_label):widget.pack_forget()
-        info_label.pack(side='bottom',fill='x',padx=24,pady=(6,10))
-        logframe.pack(side='bottom',fill='x',padx=24)
-        loghead.pack(side='bottom',fill='x',padx=24,pady=(4,5))
-        progressrow.pack(side='bottom',fill='x',padx=24,pady=(8,6))
-        self.run.pack(side='bottom',fill='x',padx=24,ipady=7)
-        selection.pack(side='bottom',fill='x',padx=24,pady=8)
-        area.pack(side='top',fill='both',expand=True,padx=24)
+        info_label.pack(side='bottom',fill='x',padx=32,pady=(6,12))
+        logframe.pack(side='bottom',fill='x',padx=32)
+        loghead.pack(side='bottom',fill='x',padx=32,pady=(4,6))
+        progressrow.pack(side='bottom',fill='x',padx=32,pady=(8,6))
+        self.run.pack(side='bottom',fill='x',padx=32)
+        selection.pack(side='bottom',fill='x',padx=32,pady=8)
+        area.pack(side='top',fill='both',expand=True,padx=32)
         self.log.configure(height=4)
         self._scale_widget_spacing(self)
     def _watch_scale_changes(self):
@@ -772,38 +807,47 @@ class App(tk.Tk):
             return
         self.destroy()
     def setup_styles(self):
-        s=ttk.Style(self);s.theme_use('clam')
-        s.configure('.',background=BG,foreground=TEXT,font=('Segoe UI',10))
-        s.configure('TFrame',background=BG);s.configure('TLabel',background=BG,foreground=TEXT)
-        s.configure('TButton',background=CARD,foreground=TEXT,font=('Segoe UI',10,'bold'),padding=8)
-        s.map('TButton',background=[('active',HOVER),('pressed',CARD)],foreground=[('active',TEXT),('disabled',MUTED)])
-        s.configure('TEntry',fieldbackground='white',foreground='#111111',insertcolor='#111111')
-        s.configure('TCombobox',fieldbackground='white',foreground='#111111',arrowcolor='#111111')
-        s.map('TCombobox',fieldbackground=[('readonly','white')],foreground=[('readonly','#111111')],selectforeground=[('readonly','#111111')],selectbackground=[('readonly','#c8d0da')])
-        s.configure('TCheckbutton',background=BG,foreground=TEXT)
-        s.map('TCheckbutton',background=[('active',BG)],foreground=[('active',TEXT)])
-        s.configure('Horizontal.TProgressbar',background=BLUE,troughcolor=CARD,bordercolor=BORDER,lightcolor=BLUE,darkcolor=BLUE,thickness=14,borderwidth=1)
-        self.option_add('*TCombobox*Listbox.background','white');self.option_add('*TCombobox*Listbox.foreground','#111111')
-        self.option_add('*TCombobox*Listbox.selectBackground','#c8d0da');self.option_add('*TCombobox*Listbox.selectForeground','#111111')
-    def button(self,parent,text,cmd,primary=False):
-        def colors():
-            if primary:
-                return (BLUE, HOVER)
-            return (CARD, HOVER)
-        normal,hover=colors()
-        b=tk.Button(parent,text=text,command=cmd,font=('Segoe UI',15 if primary else 10,'bold'),bg=normal,fg=TEXT,activebackground=hover,activeforeground=TEXT,disabledforeground=MUTED,relief='flat',bd=0,padx=12,pady=9,cursor='hand2')
-        def enter(event):
-            if str(b['state'])!='disabled':b.configure(bg=hover,activebackground=hover)
-        def leave(event):b.configure(bg=normal,activebackground=hover)
-        b.bind('<Enter>',enter);b.bind('<Leave>',leave)
-        return b
+        """Estilos ttk derivados da paleta fixa ativa (entradas, listas, rolagem)."""
+        t=THEME;f=self.fonts;s=ttk.Style(self);s.theme_use('clam')
+        s.configure('.',background=BG,foreground=TEXT,font=ui.font_tuple(f,'ui',10),fieldbackground=t['entry_bg'],bordercolor=t['border'],lightcolor=t['border'],darkcolor=t['border'],troughcolor=t['panel'])
+        s.configure('TFrame',background=BG)
+        s.configure('TLabel',background=BG,foreground=TEXT,font=ui.font_tuple(f,'ui',10))
+        s.configure('TButton',background=t['surface'],foreground=TEXT,font=ui.font_tuple(f,'ui',10,'bold'),padding=8)
+        s.map('TButton',background=[('active',t['hover']),('pressed',t['surface_alt'])],foreground=[('active',TEXT),('disabled',t['faint'])])
+        s.configure('TEntry',fieldbackground=t['entry_bg'],foreground=t['entry_fg'],insertcolor=t['entry_fg'],bordercolor=t['border'],lightcolor=t['border'],darkcolor=t['border'],padding=6)
+        s.map('TEntry',fieldbackground=[('disabled',t['entry_disabled_bg']),('readonly',t['surface_alt'])],foreground=[('disabled',t['faint'])])
+        s.configure('TCombobox',fieldbackground=t['entry_bg'],foreground=t['entry_fg'],arrowcolor=t['muted'],background=t['surface'],bordercolor=t['border'],lightcolor=t['border'],darkcolor=t['border'],padding=6)
+        s.map('TCombobox',fieldbackground=[('readonly',t['entry_bg']),('disabled',t['entry_disabled_bg'])],foreground=[('readonly',t['entry_fg']),('disabled',t['faint'])],selectforeground=[('readonly',t['entry_fg'])],selectbackground=[('readonly',t['list_select_bg'])],background=[('active',t['surface_alt']),('pressed',t['surface_alt'])],arrowcolor=[('active',t['text'])])
+        self.option_add('*TCombobox*Listbox.background',t['entry_bg'])
+        self.option_add('*TCombobox*Listbox.foreground',t['entry_fg'])
+        self.option_add('*TCombobox*Listbox.selectBackground',t['list_select_bg'])
+        self.option_add('*TCombobox*Listbox.selectForeground',t['list_select_fg'])
+        s.configure('TCheckbutton',background=BG,foreground=TEXT,font=ui.font_tuple(f,'ui',10),indicatorcolor=t['entry_bg'])
+        s.map('TCheckbutton',background=[('active',BG)],foreground=[('active',TEXT),('disabled',t['faint'])],indicatorcolor=[('selected',t['accent']),('active',t['accent']),('disabled',t['border_strong'])])
+        s.configure('Horizontal.TProgressbar',background=t['accent'],troughcolor=t['surface_alt'],bordercolor=t['border'],lightcolor=t['accent'],darkcolor=t['accent'],thickness=8,borderwidth=0)
+        s.configure('Vertical.TScrollbar',background=t['scrollbar_thumb'],troughcolor=t['scrollbar_bg'],bordercolor=t['scrollbar_bg'],darkcolor=t['scrollbar_thumb'],lightcolor=t['scrollbar_thumb'],arrowcolor=t['muted'],gripcount=0)
+        s.map('Vertical.TScrollbar',background=[('active',t['scrollbar_hover']),('pressed',t['scrollbar_hover'])],arrowcolor=[('active',t['text'])])
+        s.configure('Log.Vertical.TScrollbar',background=t['scrollbar_thumb'],troughcolor=t['log_bg'],bordercolor=t['log_bg'],darkcolor=t['scrollbar_thumb'],lightcolor=t['scrollbar_thumb'],arrowcolor=t['log_muted'],gripcount=0)
+        s.map('Log.Vertical.TScrollbar',background=[('active',t['scrollbar_hover']),('pressed',t['scrollbar_hover'])],arrowcolor=[('active',t['log_fg'])])
+        slim=[('Vertical.Scrollbar.trough',{'sticky':'ns','children':[('Vertical.Scrollbar.thumb',{'sticky':'nswe'})]})]
+        s.layout('Vertical.TScrollbar',slim)
+        s.layout('Log.Vertical.TScrollbar',slim)
+    def button(self,parent,text,cmd,primary=False,kind=None,height=None):
+        """Cria um botão arredondado coerente com o tema atual."""
+        if kind is None:kind='primary' if primary else 'secondary'
+        if height is None:height=46 if kind=='primary' else 36
+        font_size=12 if kind=='primary' else 10
+        return ui.PillButton(
+            parent,text,cmd,tokens=THEME,font=ui.font_tuple(self.fonts,'ui',font_size,'bold'),
+            kind=kind,height=height,padding=22 if kind=='primary' else 16,
+        )
     def load_catalog(self):
         if not CONFIG.exists() and (OLD_ROOT/'catalogo.json').exists():
             if messagebox.askyesno(tr('msg_catalog_copy_title'),tr('msg_catalog_copy_question')):
                 try:
                     shutil.copy2(OLD_ROOT/'catalogo.json',CONFIG)
                     if (OLD_ROOT/'preferencias.json').exists():shutil.copy2(OLD_ROOT/'preferencias.json',SETTINGS)
-                    self.base=configured_root();self.root_text.set('Pasta raiz: '+str(self.base))
+                    self.base=configured_root();self.root_text.set(self._root_caption())
                 except OSError as exc:messagebox.showerror('Importação',str(exc))
         try:
             if CONFIG.exists():
@@ -818,6 +862,21 @@ class App(tk.Tk):
         self.canvas.itemconfigure(self.window,width=event.width)
         cols=2 if event.width>=740 else 1
         if cols!=self.columns:self.columns=cols;self.refresh()
+    def _on_cards_configure(self,event=None):
+        self.canvas.configure(scrollregion=self.canvas.bbox('all'))
+        self._sync_catalog_scrollbar()
+    def _on_canvas_configure(self,event):
+        self.resize_cards(event)
+        self._sync_catalog_scrollbar()
+    def _sync_catalog_scrollbar(self):
+        sb=getattr(self,'_catalog_scroll',None)
+        if sb is None or not self.canvas.winfo_exists():return
+        bbox=self.canvas.bbox('all')
+        content_height=(bbox[3]-bbox[1]) if bbox else 0
+        needed=content_height>max(1,self.canvas.winfo_height())+1
+        mapped=bool(sb.winfo_manager())
+        if needed and not mapped:sb.pack(side='right',fill='y',before=self.canvas)
+        elif not needed and mapped:sb.pack_forget()
     def mousewheel(self,event):
         try:
             widget=self.winfo_containing(event.x_root,event.y_root)
@@ -833,7 +892,7 @@ class App(tk.Tk):
             stamp=Path(path).stat().st_mtime_ns;key=(path,stamp)
             if key not in self.images:
                 with Image.open(path) as im:
-                    im=ImageOps.exif_transpose(im).convert('RGBA');im.thumbnail((self._px(48),self._px(48)),Image.Resampling.LANCZOS)
+                    im=ImageOps.exif_transpose(im).convert('RGBA');im.thumbnail((self._px(42),self._px(42)),Image.Resampling.LANCZOS)
                     self.images[key]=ImageTk.PhotoImage(im,master=self)
             return self.images[key]
         except (OSError,ValueError):return None
@@ -842,29 +901,39 @@ class App(tk.Tk):
         for w in self.cards.winfo_children():w.destroy()
         self.checks=[];self.card_frames={};self.checkvars={}
         for c in (0,1):self.cards.columnconfigure(c,weight=1 if c<self.columns else 0,uniform='cards')
+        tokens=THEME;fonts=self.fonts
         if not self.items:
-            tk.Label(self.cards,text=tr('catalog_empty'),bg=PANEL,fg=MUTED,font=('Segoe UI',13),pady=50).grid(row=0,column=0,columnspan=self.columns,sticky='ew')
+            empty=tk.Frame(self.cards,bg=PANEL)
+            empty.grid(row=0,column=0,columnspan=self.columns,sticky='nsew',pady=46)
+            ui.create_brand_mark(empty,tokens,size=58,bg=PANEL).pack()
+            tk.Label(empty,text=tr('empty_title'),bg=PANEL,fg=TEXT,font=ui.font_tuple(fonts,'display',16,'bold')).pack(pady=(16,6))
+            tk.Label(empty,text=tr('empty_body'),bg=PANEL,fg=MUTED,font=ui.font_tuple(fonts,'ui',10),justify='center').pack()
+            self.button(empty,tr('btn_add'),self.add,kind='soft',height=36).pack(pady=(16,0))
         for n,item in enumerate(self.items):
             active=n==self.active
-            frame=tk.Frame(self.cards,bg=CARD,highlightbackground=BLUE if active else BORDER,highlightthickness=2,padx=12,pady=12)
-            frame.grid(row=n//self.columns,column=n%self.columns,sticky='nsew',padx=8,pady=7)
+            frame=tk.Frame(self.cards,bg=tokens['card'],highlightbackground=tokens['accent'] if active else tokens['border'],highlightcolor=tokens['accent'] if active else tokens['border'],highlightthickness=1,padx=16,pady=12)
+            frame.grid(row=n//self.columns,column=n%self.columns,sticky='nsew',padx=12,pady=8)
             self.card_frames[n]=frame
             frame.columnconfigure(2,weight=1)
             var=tk.BooleanVar(value=bool(item.get('selected')))
             self.checkvars[n]=var
-            check=tk.Checkbutton(frame,variable=var,command=lambda k=n,v=var:self.toggle(k,v),bg=CARD,activebackground=CARD,selectcolor=HOVER,fg=TEXT,activeforeground=TEXT,font=('Segoe UI',17),bd=0,cursor='hand2',state='disabled' if self.busy else 'normal')
-            check.grid(row=0,column=0,rowspan=3,padx=(0,8));self.checks.append(check)
+            check=ui.RoundCheck(frame,var,lambda k=n,v=var:self.toggle(k,v),tokens=tokens,font=ui.font_tuple(fonts,'ui',10),bg=tokens['card'],size=20,state='disabled' if self.busy else 'normal')
+            check.grid(row=0,column=0,rowspan=3,padx=(0,10),sticky='n');self.checks.append(check)
             icon=self.get_icon(item)
             ext=Path(item['source']).suffix.lower()
             fallback=tr('card_exe') if ext=='.exe' else tr('card_msi') if ext=='.msi' else tr('card_zip')
-            pic=tk.Label(frame,image=icon,bg=CARD) if icon else tk.Label(frame,text=fallback,bg=HOVER,fg=TEXT,font=('Segoe UI',11,'bold'),width=4,height=2)
-            pic.grid(row=0,column=1,rowspan=2,padx=(0,12))
-            wrap=300 if self.columns==2 else 580
-            name=tk.Label(frame,text=item['name'],bg=CARD,fg=TEXT,font=('Segoe UI',12,'bold'),anchor='w',justify='left',wraplength=wrap);name.grid(row=0,column=2,sticky='w')
-            desc=tk.Label(frame,text=default_description(item),bg=CARD,fg=MUTED,font=('Segoe UI',10),anchor='w',justify='left',wraplength=wrap);desc.grid(row=1,column=2,sticky='w',pady=(4,0))
-            status=item.get('status',tr('status_ready_short'));color='#ffbd89' if status==tr('status_error') else MUTED
-            state=tk.Label(frame,text=status,bg=CARD,fg=color,font=('Segoe UI',9),anchor='w',wraplength=wrap);state.grid(row=2,column=2,sticky='w',pady=(5,0))
-            gear=tk.Button(frame,text='⚙',command=lambda k=n:self.edit_index(k),font=('Segoe UI Symbol',15),bg=CARD,fg=MUTED,activebackground=HOVER,activeforeground=TEXT,relief='flat',bd=0,cursor='hand2',state='disabled' if self.busy else 'normal');gear.grid(row=0,column=3,rowspan=2,padx=(5,0))
+            pic=ui.IconTile(frame,tokens=tokens,text=fallback,image=icon,size=52,font=ui.font_tuple(fonts,'ui',10,'bold'))
+            pic.grid(row=0,column=1,rowspan=3,padx=(0,14),sticky='w')
+            wrap=320 if self.columns==2 else 620
+            name=tk.Label(frame,text=item['name'],bg=tokens['card'],fg=TEXT,font=ui.font_tuple(fonts,'display',12,'bold'),anchor='w',justify='left',wraplength=wrap);name.grid(row=0,column=2,sticky='w')
+            desc=tk.Label(frame,text=default_description(item),bg=tokens['card'],fg=MUTED,font=ui.font_tuple(fonts,'ui',10),anchor='w',justify='left',wraplength=wrap);desc.grid(row=1,column=2,sticky='w',pady=(4,0))
+            status=item.get('status',tr('status_ready_short'))
+            if status==tr('status_error'):color=tokens['error']
+            elif status==tr('status_processing'):color=tokens['warning']
+            elif status in (tr('status_ready_short'),tr('status_ready')):color=tokens['success']
+            else:color=tokens['muted']
+            state=tk.Label(frame,text='●  '+status,bg=tokens['card'],fg=color,font=ui.font_tuple(fonts,'ui',9,'bold'),anchor='w',justify='left',wraplength=wrap);state.grid(row=2,column=2,sticky='w',pady=(7,0))
+            gear=tk.Button(frame,text='⚙',command=lambda k=n:self.edit_index(k),font=('Segoe UI Symbol',13),bg=tokens['card'],fg=tokens['muted'],activebackground=tokens['hover'],activeforeground=TEXT,disabledforeground=tokens['faint'],relief='flat',bd=0,highlightthickness=0,cursor='hand2',state='disabled' if self.busy else 'normal',width=2);gear.grid(row=0,column=3,rowspan=2,padx=(8,0),sticky='ne')
             for w in (frame,pic,name,desc,state):
                 w.bind('<Button-1>',lambda e,k=n:self.focus_item(k));w.bind('<Double-1>',lambda e,k=n:self.edit_index(k))
         selected=sum(bool(i.get('selected')) for i in self.items)
@@ -881,9 +950,9 @@ class App(tk.Tk):
         old=self.active
         self.active=n
         if old in self.card_frames:
-            self.card_frames[old].configure(highlightbackground=BORDER)
+            self.card_frames[old].configure(highlightbackground=BORDER,highlightcolor=BORDER)
         if n in self.card_frames:
-            self.card_frames[n].configure(highlightbackground=BLUE)
+            self.card_frames[n].configure(highlightbackground=BLUE,highlightcolor=BLUE)
     def toggle(self,n,var):
         if self.busy:return
         self.items[n]['selected']=var.get()
@@ -1030,7 +1099,7 @@ class App(tk.Tk):
         oldbase=self.base.resolve()
         try:newbase.mkdir(parents=True,exist_ok=True);write_json(SETTINGS,settings)
         except OSError as exc:return messagebox.showerror(tr('msg_root_title'),str(exc))
-        self.base=newbase;self.root_text.set('Pasta raiz: '+str(self.base));affected=[]
+        self.base=newbase;self.root_text.set(self._root_caption());affected=[]
         if oldbase!=newbase.resolve():
             for i in self.items:
                 try:
@@ -1048,47 +1117,62 @@ class App(tk.Tk):
         if self.busy:return
         item=self.selected()
         if item is None:return
+        tokens=THEME;fonts=self.fonts
         w=tk.Toplevel(self);w.title(tr('msg_edit_window',name=item['name']));w.geometry('920x760');w.minsize(760,550);w.configure(bg=BG);w.transient(self);w.grab_set()
-        tk.Label(w,text=tr('msg_edit_title'),bg=BG,fg=TEXT,font=('Segoe UI',17,'bold')).pack(anchor='w',padx=20,pady=14)
-        outer=tk.Frame(w,bg=BG);outer.pack(fill='both',expand=True,padx=15)
-        canvas=tk.Canvas(outer,bg=BG,highlightthickness=0);scroll=ttk.Scrollbar(outer,command=canvas.yview);canvas.configure(yscrollcommand=scroll.set);scroll.pack(side='right',fill='y');canvas.pack(side='left',fill='both',expand=True)
-        body=tk.Frame(canvas,bg=BG);body.columnconfigure(1,weight=1);window=canvas.create_window((0,0),window=body,anchor='nw')
-        body.bind('<Configure>',lambda e:canvas.configure(scrollregion=canvas.bbox('all')));canvas.bind('<Configure>',lambda e:canvas.itemconfigure(window,width=e.width))
+        self._style_dialog(w)
+        header=tk.Frame(w,bg=BG);header.pack(fill='x',padx=24,pady=(20,8))
+        tk.Label(header,text=tr('msg_edit_title'),bg=BG,fg=TEXT,font=ui.font_tuple(fonts,'display',19,'bold')).pack(anchor='w')
+        tk.Label(header,text=tr('edit_subtitle'),bg=BG,fg=MUTED,font=ui.font_tuple(fonts,'ui',10)).pack(anchor='w',pady=(3,0))
+        outer=tk.Frame(w,bg=BG);outer.pack(fill='both',expand=True,padx=18,pady=(6,0))
+        canvas=tk.Canvas(outer,bg=BG,highlightthickness=0)
+        scroll=ttk.Scrollbar(outer,command=canvas.yview)
+        canvas.configure(yscrollcommand=scroll.set)
+        scroll.pack(side='right',fill='y');canvas.pack(side='left',fill='both',expand=True)
+        body=tk.Frame(canvas,bg=BG);body.columnconfigure(1,weight=1)
+        window=canvas.create_window((0,0),window=body,anchor='nw')
+        body.bind('<Configure>',lambda e:canvas.configure(scrollregion=canvas.bbox('all')))
+        canvas.bind('<Configure>',lambda e:canvas.itemconfigure(window,width=e.width))
         def wheel(e):canvas.yview_scroll(-int(e.delta/120),'units');return 'break'
         w.bind('<MouseWheel>',wheel)
         keys=['name','description','source','action','dest','inner','args','portable','icon']
         v={k:tk.StringVar(value=item.get(k,'')) for k in keys}
         def field(label,key,row):
-            ttk.Label(body,text=label).grid(row=row,column=0,padx=8,pady=9,sticky='w')
+            ttk.Label(body,text=label,font=ui.font_tuple(fonts,'ui',10)).grid(row=row,column=0,padx=(14,12),pady=9,sticky='w')
             entry=ttk.Combobox(body,textvariable=v[key],values=ACTIONS,state='readonly') if key=='action' else ttk.Entry(body,textvariable=v[key])
-            entry.grid(row=row,column=1,padx=8,pady=4,sticky='ew');return entry
+            entry.grid(row=row,column=1,padx=(0,8),pady=5,sticky='ew');return entry
         for row,(label,key) in enumerate([(tr('field_name'),'name'),(tr('field_description'),'description'),(tr('field_source'),'source'),(tr('field_action'),'action'),(tr('field_dest'),'dest'),(tr('field_inner'),'inner'),(tr('field_args'),'args'),(tr('field_portable'),'portable'),(tr('field_icon'),'icon')]):field(label,key,row)
         def source_pick():
             p=filedialog.askopenfilename(parent=w)
             if p:v['source'].set(p)
-        self.button(body,tr('btn_choose'),source_pick).grid(row=2,column=2,padx=5)
+        self.button(body,tr('btn_choose'),source_pick,height=34).grid(row=2,column=2,padx=(0,10))
         def folder_pick():
             p=filedialog.askdirectory(parent=w)
             if p:v['dest'].set(p)
-        self.button(body,tr('btn_choose'),folder_pick).grid(row=4,column=2,padx=5)
+        self.button(body,tr('btn_choose'),folder_pick,height=34).grid(row=4,column=2,padx=(0,10))
         def exe_pick():
             p=filedialog.askopenfilename(parent=w,initialdir=v['dest'].get(),filetypes=[('Executável','*.exe')])
             if not p:return
             try:v['portable'].set(str(Path(p).resolve().relative_to(Path(v['dest'].get()).resolve())))
             except ValueError:messagebox.showerror('Portable',tr('msg_portable_error'),parent=w)
-        self.button(body,tr('btn_choose_exe'),exe_pick).grid(row=7,column=2,padx=5)
+        self.button(body,tr('btn_choose_exe'),exe_pick,height=34).grid(row=7,column=2,padx=(0,10))
         def icon_pick():
             if Image is None:return messagebox.showinfo('Imagens',tr('msg_pillow_info'),parent=w)
             p=filedialog.askopenfilename(parent=w,filetypes=[('Imagens','*.png *.jpg *.jpeg')])
             if p:v['icon'].set(p)
-        iconbar=tk.Frame(body,bg=BG);iconbar.grid(row=8,column=2,padx=5)
-        self.button(iconbar,tr('btn_choose'),icon_pick).pack(side='left');self.button(iconbar,tr('btn_clear'),lambda:v['icon'].set('')).pack(side='left',padx=4)
-        password=tk.StringVar(value=item.get('password',''));ttk.Label(body,text=tr('field_password')).grid(row=9,column=0,padx=8,pady=9,sticky='w')
-        passwordentry=ttk.Entry(body,textvariable=password,show='*');passwordentry.grid(row=9,column=1,padx=8,sticky='ew')
-        show=tk.BooleanVar(value=False);ttk.Checkbutton(body,text=tr('field_show_password'),variable=show,command=lambda:passwordentry.configure(show='' if show.get() else '*')).grid(row=9,column=2)
+        iconbar=tk.Frame(body,bg=BG);iconbar.grid(row=8,column=2,padx=(0,8),sticky='w')
+        self.button(iconbar,tr('btn_choose'),icon_pick,height=34).pack(side='left');self.button(iconbar,tr('btn_clear'),lambda:v['icon'].set(''),height=34,kind='ghost').pack(side='left',padx=4)
+        password=tk.StringVar(value=item.get('password',''))
+        ttk.Label(body,text=tr('field_password'),font=ui.font_tuple(fonts,'ui',10)).grid(row=9,column=0,padx=(14,12),pady=9,sticky='w')
+        passwordentry=ttk.Entry(body,textvariable=password,show='*');passwordentry.grid(row=9,column=1,padx=(0,8),sticky='ew')
+        show=tk.BooleanVar(value=False)
+        ui.RoundCheck(body,show,command=lambda:passwordentry.configure(show='' if show.get() else '*'),tokens=tokens,font=ui.font_tuple(fonts,'ui',10),text=tr('field_show_password'),bg=BG,size=18).grid(row=9,column=2,padx=(4,10),sticky='w')
         silent=tk.BooleanVar(value=item.get('silent',False));desktop=tk.BooleanVar(value=item.get('desktop',False));startmenu=tk.BooleanVar(value=item.get('startmenu',False))
-        for row,text,var in [(10,tr('field_silent'),silent),(11,tr('field_desktop'),desktop),(12,tr('field_startmenu'),startmenu)]:ttk.Checkbutton(body,text=text,variable=var).grid(row=row,column=0,columnspan=3,padx=8,pady=7,sticky='w')
-        ttk.Label(body,text=tr('field_hint'),wraplength=740).grid(row=13,column=0,columnspan=3,padx=8,pady=15,sticky='w')
+        for row,text,var in [(10,tr('field_silent'),silent),(11,tr('field_desktop'),desktop),(12,tr('field_startmenu'),startmenu)]:
+            ui.RoundCheck(body,var,tokens=tokens,font=ui.font_tuple(fonts,'ui',10),text=text,bg=BG,size=19).grid(row=row,column=0,columnspan=3,padx=(14,12),pady=6,sticky='w')
+        hint=tk.Frame(body,bg=tokens['surface'],highlightthickness=1,highlightbackground=BORDER)
+        hint.grid(row=13,column=0,columnspan=3,padx=(14,16),pady=(16,14),sticky='ew')
+        tk.Frame(hint,bg=BLUE,width=3).pack(side='left',fill='y')
+        tk.Label(hint,text=tr('field_hint'),bg=tokens['surface'],fg=MUTED,font=ui.font_tuple(fonts,'ui',9),justify='left',anchor='w',wraplength=720,padx=14,pady=10).pack(side='left',fill='x',expand=True)
         def accept():
             data={k:x.get().strip() for k,x in v.items()}
             try:
@@ -1110,8 +1194,8 @@ class App(tk.Tk):
                 data['password']=password.get();item.update(data,silent=silent.get(),desktop=desktop.get(),startmenu=startmenu.get(),status=tr('status_ready_short'))
                 self.save();self.refresh();w.destroy()
             except Exception as exc:messagebox.showerror(tr('msg_edit_title_error'),str(exc),parent=w)
-        footer=tk.Frame(w,bg=BG);footer.pack(fill='x',padx=20,pady=15)
-        self.button(footer,tr('btn_cancel'),w.destroy).pack(side='left');self.button(footer,tr('btn_save'),accept).pack(side='right')
+        footer=tk.Frame(w,bg=BG);footer.pack(side='bottom',fill='x',padx=24,pady=(10,18))
+        self.button(footer,tr('btn_cancel'),w.destroy).pack(side='left');self.button(footer,tr('btn_save'),accept,primary=True,height=38).pack(side='right')
 
     def start(self):
         if self.busy:return
@@ -1143,7 +1227,7 @@ class App(tk.Tk):
         self._layout_job=None
         toolbar=getattr(self,'_toolbar',None)
         if toolbar is None:return
-        buttons=[w for w in toolbar.winfo_children() if isinstance(w,tk.Button)]
+        buttons=[w for w in toolbar.winfo_children() if isinstance(w,(tk.Button,ui.PillButton))]
         if not buttons:return
         available=max(260,self.winfo_width()-64)
         signature=(available,tuple(w.winfo_reqwidth() for w in buttons))
@@ -1153,9 +1237,9 @@ class App(tk.Tk):
             if b.winfo_manager()=='pack':b.pack_forget()
         row=0;column=0;used=0
         for b in buttons:
-            width=b.winfo_reqwidth()+7
+            width=b.winfo_reqwidth()+8
             if used and used+width>available:row+=1;column=0;used=0
-            b.grid(row=row,column=column,padx=(0,7),pady=(0,5),sticky='w')
+            b.grid(row=row,column=column,padx=(0,8),pady=(0,6),sticky='w')
             used+=width;column+=1
     def _read_msi_text(self,path):
         if path is None:return ''
@@ -1259,6 +1343,7 @@ class App(tk.Tk):
                 if e[0]=='log':
                     text=datetime.datetime.now().strftime('[%H:%M:%S] ')+e[1]+'\n'
                     with self.logfile.open('a',encoding='utf-8') as f:f.write(text)
+                    self._log_lines.append(text)
                     self.log.configure(state='normal');self.log.insert('end',text);self.log.see('end');self.log.configure(state='disabled')
                 elif e[0]=='status':self.items[e[1]]['status']=e[2];self.refresh();self.info.set(self.items[e[1]]['name']+': '+e[2])
                 elif e[0]=='progress':

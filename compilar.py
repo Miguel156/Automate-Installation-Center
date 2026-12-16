@@ -1,4 +1,4 @@
-import argparse,ast,ctypes,hashlib,importlib.metadata,json,os,platform,shutil,struct,subprocess,sys,tempfile,zipfile
+import argparse,ast,ctypes,hashlib,importlib.metadata,json,os,platform,re,shutil,struct,subprocess,sys,tempfile,zipfile
 from pathlib import Path
 HERE=Path(__file__).resolve().parent
 
@@ -9,6 +9,17 @@ def initial_dpi_awareness():
     except (OSError,AttributeError):pass
     return 0
 INITIAL_DPI=initial_dpi_awareness() if sys.platform=='win32' else 0
+
+def app_version():
+    """Lê a versão oficial direto do app para manter build e título coerentes."""
+    tree=ast.parse((HERE/'central_instalacao_visual.py').read_text(encoding='utf-8'))
+    for node in tree.body:
+        if isinstance(node,ast.Assign) and any(isinstance(t,ast.Name) and t.id=='VERSION' for t in node.targets):
+            value=ast.literal_eval(node.value)
+            if isinstance(value,str) and re.fullmatch(r'\d+\.\d+\.\d+',value):
+                return value
+            raise ValueError('VERSION da Central inválida: '+repr(value))
+    raise ValueError('VERSION da Central não encontrada.')
 
 def choose_file(title,types):
     import tkinter as tk
@@ -95,12 +106,12 @@ def collect_licenses():
                 source=Path(dist.locate_file(f))
                 if source.is_file():copy_if_different(source,folder/package/f.name)
 
-def write_manifest():
+def write_manifest(app_version_value):
     pairs={0:('false','unaware'),1:('true','system'),2:('true/pm','PerMonitorV2,PerMonitor')}
     legacy,modern=pairs.get(INITIAL_DPI,pairs[0])
     text=f'''<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
- <assemblyIdentity type="win32" name="CentralInstalacao" version="0.6.0.0" processorArchitecture="amd64"/>
+ <assemblyIdentity type="win32" name="CentralInstalacao" version="{app_version_value}.0" processorArchitecture="amd64"/>
  <trustInfo xmlns="urn:schemas-microsoft-com:asm.v3"><security><requestedPrivileges>
  <requestedExecutionLevel level="asInvoker" uiAccess="false"/>
  </requestedPrivileges></security></trustInfo>
@@ -119,10 +130,11 @@ def main():
     args=parser.parse_args()
     if sys.platform!='win32':raise RuntimeError('Gere este executável em Windows x64.')
     if struct.calcsize('P')!=8 or platform.machine().upper() not in ('AMD64','X86_64'):raise RuntimeError('Use Python x64 em Windows x64.')
-    for file in ('central_instalacao_visual.py','perfis_instalacao.py','runtime_recursos.py'):ast.parse((HERE/file).read_text(encoding='utf-8'))
+    for file in ('central_instalacao_visual.py','interface_central.py','perfis_instalacao.py','runtime_recursos.py'):ast.parse((HERE/file).read_text(encoding='utf-8'))
     for module in ('Pillow','PyInstaller'):importlib.metadata.version(module)
-    count=prepare_profiles(args.profiles);version,hashes=prepare_engine(args.sevenzip);collect_licenses();write_manifest()
-    info={'application':'0.6.0-rc1','python':platform.python_version(),'pyinstaller':importlib.metadata.version('PyInstaller'),'pillow':importlib.metadata.version('Pillow'),'profiles':count,'engine':version,'7zip_sha256':hashes,'dpi_awareness_of_build_python':INITIAL_DPI,'mode':args.mode}
+    app_version_value=app_version()
+    count=prepare_profiles(args.profiles);engine_version,hashes=prepare_engine(args.sevenzip);collect_licenses();write_manifest(app_version_value)
+    info={'application':app_version_value,'python':platform.python_version(),'pyinstaller':importlib.metadata.version('PyInstaller'),'pillow':importlib.metadata.version('Pillow'),'profiles':count,'engine':engine_version,'7zip_sha256':hashes,'dpi_awareness_of_build_python':INITIAL_DPI,'mode':args.mode}
     (HERE/'build_manifest.json').write_text(json.dumps(info,ensure_ascii=False,indent=2),encoding='utf-8')
     notice='''AVISOS DE TERCEIROS — CENTRAL DE INSTALAÇÃO
 
@@ -139,15 +151,15 @@ coletados das respectivas instalações acompanham third_party_licenses.
 A licença do código da Central é separada e ainda deve ser definida pelo autor.
 Instaladores de outros aplicativos e dados pessoais não fazem parte desta distribuição.
 
-'''+version+'\n'
+'''+engine_version+'\n'
     (HERE/'THIRD_PARTY_NOTICES.txt').write_text(notice,encoding='utf-8')
     root=str(HERE)
     head=f'''from pathlib import Path
 root=Path({root!r})
 a=Analysis([str(root/'central_instalacao_visual.py')],pathex=[str(root)],
  binaries=[(str(root/'vendor/7zip/7z.exe'),'vendor/7zip'),(str(root/'vendor/7zip/7z.dll'),'vendor/7zip')],
- datas=[(str(root/'perfis_instalacao.json'),'.'),(str(root/'THIRD_PARTY_NOTICES.txt'),'.'),(str(root/'third_party_licenses'),'third_party_licenses'),(str(root/'build_manifest.json'),'.')],
- hiddenimports=['perfis_instalacao','runtime_recursos','PIL.ImageTk','PIL.PngImagePlugin','PIL.JpegImagePlugin'],hookspath=[],runtime_hooks=[],excludes=[])
+ datas=[(str(root/'perfis_instalacao.json'),'.'),(str(root/'THIRD_PARTY_NOTICES.txt'),'.'),(str(root/'third_party_licenses'),'third_party_licenses'),(str(root/'build_manifest.json'),'.'),(str(root/'assets'),'assets')],
+ hiddenimports=['interface_central','perfis_instalacao','runtime_recursos','PIL.ImageTk','PIL.PngImagePlugin','PIL.JpegImagePlugin'],hookspath=[],runtime_hooks=[],excludes=[])
 pyz=PYZ(a.pure)
 '''
     if args.mode=='onefile':tail=f"exe=EXE(pyz,a.scripts,a.binaries,a.datas,[],name='CentralInstalacao',debug=False,bootloader_ignore_signals=False,strip=False,upx=False,console={args.console!r},manifest=str(root/'central.manifest'),uac_admin=False)\n"
@@ -155,14 +167,14 @@ pyz=PYZ(a.pure)
     spec=HERE/'CentralInstalacao.spec';spec.write_text(head+tail,encoding='utf-8')
     builddir=HERE/'build'/args.mode;dist=HERE/'dist'/args.mode
     command=[sys.executable,'-m','PyInstaller','--noconfirm','--clean','--workpath',str(builddir),'--distpath',str(dist),str(spec)]
-    print('Perfis:',count,'| Motor:',version,'| Modo:',args.mode)
+    print('Versão:',app_version_value,'| Perfis:',count,'| Motor:',engine_version,'| Modo:',args.mode)
     subprocess.run(command,cwd=str(HERE),check=True)
     exe=dist/('CentralInstalacao.exe' if args.mode=='onefile' else 'CentralInstalacao/CentralInstalacao.exe')
     if not exe.is_file():raise FileNotFoundError('O executável esperado não foi gerado.')
     legal=dist/'Licencas';shutil.copytree(HERE/'third_party_licenses',legal,dirs_exist_ok=True)
     shutil.copy2(HERE/'THIRD_PARTY_NOTICES.txt',dist/'THIRD_PARTY_NOTICES.txt');shutil.copy2(HERE/'build_manifest.json',dist/'build_manifest.json')
     (dist/'COMO_TESTAR.txt').write_text('Execute CentralInstalacao.exe. Na VM limpa não instale Python, Pillow ou 7-Zip.\nAutoteste: execute o EXE com --self-test. Relatório em %LOCALAPPDATA%/CentralInstalacaoVisual/autoteste_distribuicao.json.\nTeste ZIP/7z/RAR reais, senha, instalações e reinício por escala. Distribua o ZIP com os avisos/licenças acompanhantes.\n',encoding='utf-8')
-    release=HERE/('CentralInstalacao-0.6.0-rc1-'+args.mode+'.zip')
+    release=HERE/('CentralInstalacao-'+app_version_value+'-'+args.mode+'.zip')
     with zipfile.ZipFile(release,'w',zipfile.ZIP_DEFLATED) as z:
         for p in dist.rglob('*'):
             if p.is_file():z.write(p,p.relative_to(dist))
