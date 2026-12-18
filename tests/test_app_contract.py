@@ -274,6 +274,25 @@ class AppContractTest(unittest.TestCase):
         self.assertIn("AESGCM", (ROOT / "cripto_senhas.py").read_text(encoding="utf-8"))
         self.assertIn("SHGetFileInfoW", (ROOT / "icones_aplicativos.py").read_text(encoding="utf-8"))
 
+    def test_security_policy_is_present_and_linked(self):
+        policy = (ROOT / "SECURITY.md").read_text(encoding="utf-8")
+        for snippet in (
+            "Política de Segurança / Security Policy",
+            "security/advisories/new",
+            "Report a vulnerability",
+            "1.3.1",
+            "AES-256-GCM",
+            "Argon2id",
+            "cofre_senhas.json",
+            "90 dias",
+            "90 calendar days",
+            "Não abra uma issue pública",
+            "Do not open a public issue",
+        ):
+            self.assertIn(snippet, policy)
+        for readme in ("README.md", "README.en.md"):
+            self.assertIn("SECURITY.md", (ROOT / readme).read_text(encoding="utf-8"))
+
     def test_color_picker_was_removed(self):
         self.assertNotIn("colorchooser", self.source)
         self.assertNotIn("askcolor", self.source)

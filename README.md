@@ -281,6 +281,7 @@ A versão exibida no título da janela, no selo do cabeçalho e no manifesto do 
 | Caminho | Responsabilidade |
 | --- | --- |
 | [`central_instalacao_visual.py`](central_instalacao_visual.py) | Janela principal, catálogo, fila, instalação, tradução, interface dupla, tutorial/trava, cofre e diálogos |
+| [`SECURITY.md`](SECURITY.md) | Política de segurança: versões suportadas, escopo, relato privado de vulnerabilidades, divulgação coordenada e modelo de segurança |
 | [`textos_131.py`](textos_131.py) | Textos PT-BR/EN novos da 1.3.1: tutorial Avançado, cofre de senhas, desbloqueio e avisos |
 | [`cripto_senhas.py`](cripto_senhas.py) | Cofre de senhas: Argon2id, AES-256-GCM, tokens `enc:v1:`, normalização/migração de catálogo e backups |
 | [`icones_aplicativos.py`](icones_aplicativos.py) | Extração de ícones reais de EXE/MSI via Windows API, prioridade de origem e cache PNG atômico |
@@ -299,6 +300,8 @@ A versão exibida no título da janela, no selo do cabeçalho e no manifesto do 
 
 ## Segurança e limitações
 
+> **Política de segurança:** consulte [SECURITY.md](SECURITY.md) para versões suportadas, escopo, relato privado de vulnerabilidades e divulgação coordenada. **Não publique detalhes exploráveis em issues públicas** — use o relato privado de vulnerabilidades do GitHub (`Security → Report a vulnerability`).
+
 - As senhas dos arquivos compactados são protegidas por **AES-256-GCM + Argon2id** e gravadas como tokens `enc:v1:…` no catálogo e nos backups. A chave de 256 bits é derivada da senha mestra e existe apenas na memória durante a sessão; a senha mestra **não é armazenada** e **não pode ser recuperada**. Se você esquecê-la, as senhas salvas não poderão ser descriptografadas — guarde-a em local seguro (gerenciador de senhas ou cofre físico).
 - O cofre protege os dados **em repouso** contra leitura casual dos arquivos JSON. Ele não protege contra malware, keylogger, captura de tela ou outro processo rodando com sua conta enquanto o app está aberto/desbloqueado; durante a execução de um item, a senha descriptografada existe na memória do processo, como qualquer senha digitada. Feche a Central para descartar a chave em memória.
 - Para usar o catálogo/backups em outro computador ou perfil, copie também `cofre_senhas.json` e leve a senha mestra; sem esse arquivo os tokens não podem ser decifrados. Proteja a pasta `%LOCALAPPDATA%\CentralInstalacaoVisual` e seus backups: os backups novos estão cifrados, mas ainda contêm caminhos e configurações. O arquivo `cofre_senhas.json` guarda apenas sal, parâmetros e verificador — nunca a senha mestra nem a chave.
@@ -313,7 +316,7 @@ A versão exibida no título da janela, no selo do cabeçalho e no manifesto do 
 
 ## Contribuindo
 
-Sugestões e correções são bem-vindas. Abra uma [Issue](https://github.com/Miguel156/Automate-Installation-Center/issues) ou envie um Pull Request descrevendo o problema e como testar a mudança. Antes de enviar, rode `python -m unittest discover -s tests -v`.
+Sugestões e correções são bem-vindas. Abra uma [Issue](https://github.com/Miguel156/Automate-Installation-Center/issues) ou envie um Pull Request descrevendo o problema e como testar a mudança. Antes de enviar, rode `python -m unittest discover -s tests -v`. **Para vulnerabilidades de segurança, não abra issue pública**: siga a [Política de Segurança](SECURITY.md) e use o relato privado do GitHub.
 
 ## Licença
 

@@ -281,6 +281,7 @@ The version shown in the window title, header badge and build manifest comes fro
 | Path | Responsibility |
 | --- | --- |
 | [`central_instalacao_visual.py`](central_instalacao_visual.py) | Main window, catalog, queue, installation, translation, dual interface, tutorial/lock, vault and dialogs |
+| [`SECURITY.md`](SECURITY.md) | Security policy: supported versions, scope, private vulnerability reporting, coordinated disclosure and security model |
 | [`textos_131.py`](textos_131.py) | New 1.3.1 PT-BR/EN texts: Advanced tutorial, password vault, unlock and warnings |
 | [`cripto_senhas.py`](cripto_senhas.py) | Password vault: Argon2id, AES-256-GCM, `enc:v1:` tokens, catalog/backup normalization and migration |
 | [`icones_aplicativos.py`](icones_aplicativos.py) | Real EXE/MSI icon extraction via Windows API, source priority and atomic PNG cache |
@@ -299,6 +300,8 @@ The version shown in the window title, header badge and build manifest comes fro
 
 ## Security and limitations
 
+> **Security policy:** see [SECURITY.md](SECURITY.md) for supported versions, scope, private vulnerability reporting and coordinated disclosure. **Do not post exploit details in public issues** — use GitHub private vulnerability reporting (`Security → Report a vulnerability`).
+
 - Archive passwords are protected by **AES-256-GCM + Argon2id** and stored as `enc:v1:…` tokens in the catalog and backups. The 256-bit key is derived from the master password and exists only in memory during the session; the master password is **not stored** and **cannot be recovered**. If you forget it, saved passwords cannot be decrypted — keep it somewhere safe (password manager or physical vault).
 - The vault protects data **at rest** against casual reading of JSON files. It does not protect against malware, keyloggers, screen capture or another process running under your account while the app is open/unlocked; while an item runs, the decrypted password exists in process memory, like any typed password. Close Installation Center to discard the in-memory key.
 - To use the catalog/backups on another computer or profile, also copy `cofre_senhas.json` and bring the master password; without that file tokens cannot be decrypted. Protect the `%LOCALAPPDATA%\CentralInstalacaoVisual` folder and its backups: new backups are encrypted but still contain paths and settings. The `cofre_senhas.json` file stores only salt, parameters and verifier — never the master password or key.
@@ -313,7 +316,7 @@ The version shown in the window title, header badge and build manifest comes fro
 
 ## Contributing
 
-Suggestions and fixes are welcome. Open an [Issue](https://github.com/Miguel156/Automate-Installation-Center/issues) or send a Pull Request describing the problem and how to test the change. Before submitting, run `python -m unittest discover -s tests -v`.
+Suggestions and fixes are welcome. Open an [Issue](https://github.com/Miguel156/Automate-Installation-Center/issues) or send a Pull Request describing the problem and how to test the change. Before submitting, run `python -m unittest discover -s tests -v`. **For security vulnerabilities, do not open a public issue**: follow the [Security Policy](SECURITY.md) and use GitHub private vulnerability reporting.
 
 ## License
 
