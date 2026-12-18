@@ -102,7 +102,7 @@ def simulate_jobs(jobs,tr,logs_dir):
                 lines.append(tr('simulate_exe',command=command))
         else:
             lines.append(tr('simulate_extract',source=source,dest=dest))
-            if str(item.get('password','')):
+            if str(item.get('password','')) or str(item.get('password_enc','')):
                 lines.append(tr('simulate_password_hidden'))
             if action=='Extrair e instalar':
                 inner=str(item.get('inner',''))

@@ -1,10 +1,13 @@
-import os, sys, json, queue, threading, subprocess, shutil, datetime, base64, uuid, webbrowser, re, time
+import os, sys, json, queue, threading, subprocess, shutil, datetime, base64, uuid, webbrowser, re, time, ctypes
 from pathlib import Path
 from runtime_recursos import find_7zip, run_process, spawn_process, open_licenses, self_test
-from tutorial_central import TUTORIAL_SECTIONS, TOUR_STEPS
+from tutorial_central import TUTORIAL_SECTIONS, TOUR_STEPS, ADVANCED_TUTORIAL_SECTIONS
 from textos_130 import TEXTOS_130
+from textos_131 import TEXTOS_131
 import servicos_130 as services
 import perfis_instalacao as perfis
+import cripto_senhas as cripto
+import icones_aplicativos as icones
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox
 import interface_central as ui
@@ -13,7 +16,7 @@ try:
 except ImportError:
     Image = ImageTk = ImageOps = None
 
-VERSION = '1.3.0'
+VERSION = '1.3.1'
 OLD_ROOT=Path(os.environ.get('LOCALAPPDATA',str(Path.home())))/'CentralInstalacao'
 ROOT=OLD_ROOT.with_name('CentralInstalacaoVisual')
 ROOT.mkdir(parents=True,exist_ok=True)
@@ -30,6 +33,7 @@ HISTORY_FILE=ROOT/'historico.json'
 KITS_FILE=ROOT/'kits.json'
 CATALOG_STATE_FILE=ROOT/'catalogo_ativo.json'
 USER_PROFILES_FILE=ROOT/'perfis_instalacao_personalizados.json'
+VAULT_FILE=ROOT/'cofre_senhas.json'
 MAX_HISTORY=500
 ERROR_STATUSES=('Erro','Error')
 BUSY_STATUSES=('Processando…','Processing…')
@@ -300,7 +304,7 @@ TRANSLATIONS = {
         'field_silent': 'MSI silencioso (EXE usa os argumentos acima)',
         'field_desktop': 'Criar atalho na área de trabalho',
         'field_startmenu': 'Adicionar à lista do Iniciar (não fixa nos favoritos)',
-        'field_hint': 'Caminho interno relativo: PastaDoPrograma\\programa.exe\nDestino é de extração, não o local de instalação do EXE/MSI.\nSenha salva em texto simples. Ícone e descrição são opcionais.\nArquivos extraídos existentes são ignorados. Use pasta vazia após falha parcial.',
+        'field_hint': 'Caminho interno relativo: PastaDoPrograma\\programa.exe\nDestino é de extração, não o local de instalação do EXE/MSI.\nSenha protegida por AES-256-GCM + Argon2id; exige o cofre desbloqueado.\nÍcone personalizado tem prioridade sobre o ícone automático; descrição é opcional.\nArquivos extraídos existentes são ignorados. Use pasta vazia após falha parcial.',
         'btn_choose': 'Escolher',
         'btn_choose_exe': 'Escolher EXE',
         'btn_clear': 'Limpar',
@@ -527,7 +531,7 @@ TRANSLATIONS = {
         'field_silent': 'Silent MSI (EXE uses arguments above)',
         'field_desktop': 'Create desktop shortcut',
         'field_startmenu': 'Add to Start app list (not pinned)',
-        'field_hint': 'Relative internal path: ProgramFolder\\program.exe\nDestination is for extraction, not the EXE/MSI install location.\nPassword saved in plain text. Icon and description are optional.\nExisting extracted files are ignored. Use an empty folder after partial failure.',
+        'field_hint': 'Relative internal path: ProgramFolder\\program.exe\nDestination is for extraction, not the EXE/MSI install location.\nPassword protected by AES-256-GCM + Argon2id; requires the vault unlocked.\nA custom icon takes priority over the automatic icon; description is optional.\nExisting extracted files are ignored. Use an empty folder after partial failure.',
         'btn_choose': 'Choose',
         'btn_choose_exe': 'Choose EXE',
         'btn_clear': 'Clear',
@@ -594,6 +598,8 @@ TRANSLATIONS = {
 }
 
 for _lang,_extra in TEXTOS_130.items():
+    TRANSLATIONS.setdefault(_lang,{}).update(_extra)
+for _lang,_extra in TEXTOS_131.items():
     TRANSLATIONS.setdefault(_lang,{}).update(_extra)
 
 def _load_language():
@@ -704,8 +710,12 @@ def tr(key, **kwargs):
 def action_label(action):
     return tr({'Instalar':'action_install','Extrair':'action_extract','Extrair e instalar':'action_extract_install'}.get(action,'action_install'))
 
-def tutorial_sections():
-    return TUTORIAL_SECTIONS.get(CURRENT_LANG) or TUTORIAL_SECTIONS['pt']
+def tutorial_sections(advanced=False):
+    source=ADVANCED_TUTORIAL_SECTIONS if advanced else TUTORIAL_SECTIONS
+    return source.get(CURRENT_LANG) or source['pt']
+
+def advanced_tutorial_sections():
+    return tutorial_sections(advanced=True)
 
 def tour_steps():
     return TOUR_STEPS.get(CURRENT_LANG) or TOUR_STEPS['pt']
@@ -740,6 +750,11 @@ class App(tk.Tk):
         self._run_id=None
         self._run_failed_keys=set()
         self._update_check_result=None
+        self._vault_key=None
+        self._vault_dialog=None
+        self._tutorial_lock_job=None
+        self._tutorial_geometry=None
+        self._main_lock_attributes={}
         self._tutorial_window=None
         self._tour_window=None
         self._tour_highlights=[]
@@ -764,6 +779,7 @@ class App(tk.Tk):
         self.after(120,self._fit_readable_window)
         self.after(1800,self._watch_scale_changes)
         self._tutorial_after_id=self.after(700,self._maybe_show_first_run_tutorial)
+        self.after(950,self._vault_startup_check)
 
     def _apply_window_icon(self):
         base=Path(getattr(sys,'_MEIPASS',Path(__file__).resolve().parent))
@@ -958,11 +974,19 @@ class App(tk.Tk):
 
     def _rebuild_ui(self):
         self.busy=False
+        job=getattr(self,'_tutorial_lock_job',None)
+        if job:
+            try:self.after_cancel(job)
+            except tk.TclError:pass
+        self._tutorial_lock_job=None
+        self._tutorial_geometry=None
+        self._release_main_lock()
         for w in self.winfo_children():
             w.destroy()
         self._tour_highlights=[]
         self._tour_window=None
         self._tutorial_window=None
+        self._vault_dialog=None
         self.controls=[];self.checks=[];self.images={}
         self._toolbar_signature=None
         self._status_action=None
@@ -1345,13 +1369,246 @@ class App(tk.Tk):
             if self.catalog_path.exists():
                 data=json.loads(self.catalog_path.read_text(encoding='utf-8'))
                 if not isinstance(data,list) or not all(isinstance(i,dict) and all(k in i for k in ('name','source','action')) for i in data):raise ValueError('Catálogo inválido.')
+                cripto.normalize_items(data)
                 self.items=data
         except Exception as exc:
             if self.catalog_path.exists():shutil.copy2(self.catalog_path,self.catalog_path.with_name(self.catalog_path.stem+'.invalido-'+datetime.datetime.now().strftime('%Y%m%d-%H%M%S')+'.json'))
             self.items=[];messagebox.showerror(tr('msg_catalog_error_title'),tr('msg_catalog_invalid',exc=str(exc)))
     def save(self):
         self.catalog_path.parent.mkdir(parents=True,exist_ok=True)
-        write_json(self.catalog_path,self.items)
+        try:
+            write_json(self.catalog_path,self._items_for_storage())
+            return True
+        except cripto.VaultCancelled as exc:
+            self._set_status(str(exc) or tr('vault_cancelled_status'));return False
+        except cripto.VaultError as exc:
+            messagebox.showerror(tr('vault_title'),tr('vault_generic_error',exc=str(exc)));return False
+
+    # ---------- cofre de senhas AES-256-GCM + Argon2id ----------
+    def _has_plain_passwords(self,items=None):
+        for item in (self.items if items is None else items):
+            if isinstance(item,dict):
+                value=item.get('password','')
+                if isinstance(value,str) and value and not cripto.is_encrypted(value):return True
+        return False
+
+    def _has_locked_passwords(self,items=None):
+        for item in (self.items if items is None else items):
+            if isinstance(item,dict) and item.get('password_enc'):return True
+        return False
+
+    def _vault_password_dialog(self,create=False):
+        if self._vault_dialog is not None and self._vault_dialog.winfo_exists():return None
+        w=tk.Toplevel(self);w.title(tr('vault_title'));w.configure(bg=BG);w.resizable(False,False);w.transient(self);w.grab_set();self._style_dialog(w)
+        self._vault_dialog=w
+        wrap=tk.Frame(w,bg=BG);wrap.pack(fill='both',expand=True,padx=24,pady=(20,0))
+        tk.Label(wrap,text=tr('vault_title'),bg=BG,fg=TEXT,font=ui.font_tuple(self.fonts,'display',18,'bold')).pack(anchor='w')
+        tk.Label(wrap,text=tr('vault_create_intro' if create else 'vault_unlock_intro'),bg=BG,fg=MUTED,font=ui.font_tuple(self.fonts,'ui',10),justify='left',anchor='w',wraplength=540).pack(anchor='w',pady=(6,14))
+        form=tk.Frame(wrap,bg=BG);form.pack(fill='x');form.columnconfigure(1,weight=1)
+        pw_var=tk.StringVar();confirm_var=tk.StringVar()
+        tk.Label(form,text=tr('vault_master_password'),bg=BG,fg=TEXT,font=ui.font_tuple(self.fonts,'ui',10)).grid(row=0,column=0,sticky='w',padx=(0,12),pady=6)
+        pw_entry=ttk.Entry(form,textvariable=pw_var,show='*',width=36);pw_entry.grid(row=0,column=1,sticky='ew',pady=6)
+        if create:
+            tk.Label(form,text=tr('vault_confirm_password'),bg=BG,fg=TEXT,font=ui.font_tuple(self.fonts,'ui',10)).grid(row=1,column=0,sticky='w',padx=(0,12),pady=6)
+            confirm_entry=ttk.Entry(form,textvariable=confirm_var,show='*',width=36);confirm_entry.grid(row=1,column=1,sticky='ew',pady=6)
+        else:confirm_entry=None
+        show_var=tk.BooleanVar(value=False)
+        def toggle_show():
+            char='' if show_var.get() else '*';pw_entry.configure(show=char)
+            if confirm_entry is not None:confirm_entry.configure(show=char)
+        ui.RoundCheck(form,show_var,command=toggle_show,tokens=THEME,font=ui.font_tuple(self.fonts,'ui',10),text=tr('vault_show_password'),bg=BG,size=18).grid(row=2,column=0,columnspan=2,sticky='w',pady=(6,2))
+        feedback=tk.StringVar(value='')
+        tk.Label(wrap,textvariable=feedback,bg=BG,fg=THEME['error'],font=ui.font_tuple(self.fonts,'ui',9),justify='left',anchor='w',wraplength=540).pack(fill='x',pady=(8,0))
+        result={'password':None}
+        def submit(event=None):
+            value=pw_var.get()
+            if not value:
+                feedback.set(tr('vault_required'));pw_entry.focus_set();return 'break'
+            if create:
+                if len(value)<cripto.MIN_MASTER_LENGTH:
+                    feedback.set(tr('vault_min_length'));pw_entry.focus_set();return 'break'
+                if value!=confirm_var.get():
+                    feedback.set(tr('vault_mismatch'));confirm_entry.focus_set();return 'break'
+            result['password']=value;w.destroy();return 'break'
+        def cancel():
+            result['password']=None;w.destroy()
+        w.protocol('WM_DELETE_WINDOW',cancel);w.bind('<Escape>',lambda e:cancel());w.bind('<Return>',submit)
+        footer=tk.Frame(w,bg=BG);footer.pack(fill='x',padx=24,pady=(12,18))
+        self.button(footer,tr('btn_cancel'),cancel).pack(side='left')
+        self.button(footer,tr('vault_btn_create' if create else 'vault_btn_unlock'),submit,primary=True,height=38).pack(side='right')
+        self._center_dialog(w,min_width=600)
+        pw_entry.focus_set()
+        try:
+            self.wait_window(w)
+        finally:
+            try:
+                if self._vault_dialog is w:self._vault_dialog=None
+            except tk.TclError:pass
+        return result['password']
+
+    def _encrypt_existing_backups(self):
+        if not self._vault_key:return 0
+        count=0
+        candidates=[]
+        for folder,pattern in ((ROOT,'*.json'),(ROOT,'*.bak'),(BACKUPS,'*.json')):
+            try:candidates.extend(p for p in folder.glob(pattern) if p.is_file())
+            except OSError:pass
+        seen=set()
+        for path in candidates:
+            try:key=str(path.resolve())
+            except OSError:key=str(path)
+            if key in seen or path==VAULT_FILE:continue
+            seen.add(key)
+            try:
+                if cripto.encrypt_backup_file(path,self._vault_key):count+=1
+            except Exception:pass
+        return count
+
+    def _ensure_vault_unlocked(self):
+        if self._vault_key:
+            if self._has_locked_passwords():
+                try:cripto.decrypt_items(self.items,self._vault_key)
+                except cripto.VaultError:
+                    messagebox.showerror(tr('vault_title'),tr('vault_corrupt_or_wrong'),parent=self);return False
+            return True
+        if cripto.vault_exists(VAULT_FILE):
+            while True:
+                password=self._vault_password_dialog(create=False)
+                if password is None:
+                    self._set_status(tr('vault_cancelled_status'));return False
+                try:
+                    key=cripto.unlock_vault(VAULT_FILE,password);break
+                except cripto.InvalidMasterPassword:
+                    messagebox.showwarning(tr('vault_title'),tr('vault_wrong_password'),parent=self);continue
+                except cripto.VaultError as exc:
+                    messagebox.showerror(tr('vault_title'),tr('vault_generic_error',exc=str(exc)),parent=self);return False
+            try:cripto.decrypt_items(self.items,key)
+            except cripto.VaultError:
+                messagebox.showerror(tr('vault_title'),tr('vault_corrupt_or_wrong'),parent=self);return False
+            self._vault_key=key
+            self._persist_vault_catalog()
+            migrated=self._encrypt_existing_backups()
+            self._set_status(tr('vault_unlocked_status'))
+            if migrated:self._set_status(tr('vault_unlocked_status')+' '+tr('vault_backup_migrated'))
+            return True
+        if self._has_locked_passwords():
+            messagebox.showerror(tr('vault_title'),tr('vault_no_vault_for_tokens'),parent=self);return False
+        while True:
+            password=self._vault_password_dialog(create=True)
+            if password is None:
+                self._set_status(tr('vault_cancelled_status'));return False
+            try:
+                key=cripto.create_vault(VAULT_FILE,password);break
+            except cripto.VaultError as exc:
+                messagebox.showerror(tr('vault_title'),tr('vault_generic_error',exc=str(exc)),parent=self);return False
+            except OSError as exc:
+                messagebox.showerror(tr('vault_title'),tr('vault_generic_error',exc=str(exc)),parent=self);return False
+        self._vault_key=key
+        self._persist_vault_catalog()
+        migrated=self._encrypt_existing_backups()
+        self._set_status(tr('vault_created_status')+(' '+tr('vault_backup_migrated') if migrated else ''))
+        return True
+
+    def _persist_vault_catalog(self):
+        if not self._vault_key or not (self.catalog_path.exists() or self.items):return
+        try:
+            self.catalog_path.parent.mkdir(parents=True,exist_ok=True)
+            write_json(self.catalog_path,cripto.tokenize_items(self.items,self._vault_key))
+        except (OSError,TypeError,ValueError,cripto.VaultError):
+            pass
+
+    def _vault_startup_check(self):
+        try:
+            if not self.winfo_exists():return
+        except tk.TclError:return
+        if self._vault_key or self._vault_dialog is not None:return
+        if getattr(self,'_tutorial_window',None) or getattr(self,'_tour_window',None):
+            self.after(800,self._vault_startup_check);return
+        if not (self._has_plain_passwords() or self._has_locked_passwords()):return
+        if not self._ensure_vault_unlocked():self._set_status(tr('vault_locked_status'))
+
+    def _items_for_storage(self):
+        if self._has_plain_passwords() and not self._vault_key:
+            if not self._ensure_vault_unlocked():
+                raise cripto.VaultCancelled(tr('vault_save_blocked'))
+        return cripto.tokenize_items(self.items,self._vault_key)
+
+    def _prepare_loaded_items(self,data,require_vault=True):
+        try:prepared=[dict(item) for item in data if isinstance(item,dict)]
+        except TypeError:return None
+        has_locked,has_plain=cripto.normalize_items(prepared)
+        if require_vault and (has_locked or has_plain):
+            if not self._ensure_vault_unlocked():return None
+        if has_locked and self._vault_key:
+            try:cripto.decrypt_items(prepared,self._vault_key)
+            except cripto.VaultError:
+                messagebox.showerror(tr('vault_title'),tr('vault_corrupt_or_wrong'));return None
+        return prepared
+
+    # ---------- janela de tutorial fixa e travada ----------
+    def _lock_main_window(self):
+        if getattr(self,'_tutorial_lock_active',False):return
+        self._main_lock_attributes={}
+        for attr,value in (('-topmost',True),('-disabled',True)):
+            try:
+                old=self.attributes(attr)
+                self._main_lock_attributes[attr]=old
+                self.attributes(attr,value)
+            except tk.TclError:pass
+        self._tutorial_lock_active=True
+
+    def _release_main_lock(self):
+        for attr,old in list(getattr(self,'_main_lock_attributes',{}).items()):
+            try:self.attributes(attr,old)
+            except tk.TclError:pass
+        self._main_lock_attributes={}
+        self._tutorial_lock_active=False
+
+    def _start_tutorial_lock(self,window,geometry):
+        self._tutorial_geometry=geometry
+        self._lock_main_window()
+        match=re.match(r'^(\d+)x(\d+)\+(\d+)\+(\d+)$',str(geometry or ''))
+        bounds=tuple(int(match.group(i)) for i in (3,4,1,2)) if match else None
+        def force_bounds():
+            if bounds is None or sys.platform!='win32':return
+            try:
+                user32=ctypes.WinDLL('user32',use_last_error=True)
+                user32.GetParent.argtypes=[ctypes.c_void_p];user32.GetParent.restype=ctypes.c_void_p
+                user32.SetWindowPos.argtypes=[ctypes.c_void_p,ctypes.c_void_p,ctypes.c_int,ctypes.c_int,ctypes.c_int,ctypes.c_int,ctypes.c_uint]
+                user32.SetWindowPos.restype=ctypes.c_int
+                hwnd=user32.GetParent(window.winfo_id()) or window.winfo_id()
+                x,y,width,height=bounds
+                # Mantém o tamanho calculado pelo Tk (cliente); força só a posição e o topo.
+                user32.SetWindowPos(hwnd,ctypes.c_void_p(-1),x,y,0,0,0x0001|0x0010|0x0040)
+            except (OSError,AttributeError,tk.TclError):
+                pass
+        def enforce():
+            self._tutorial_lock_job=None
+            w=getattr(self,'_tutorial_window',None)
+            if w is None or w is not window:
+                self._release_main_lock();return
+            try:
+                if not w.winfo_exists():
+                    self._tutorial_window=None;self._release_main_lock();return
+                if self._tutorial_geometry:
+                    w.geometry(self._tutorial_geometry)
+                w.attributes('-topmost',True)
+                w.lift()
+                w.focus_force()
+                force_bounds()
+            except tk.TclError as exc:
+                self._tutorial_lock_error=str(exc)
+            self._tutorial_lock_job=self.after(220,enforce)
+        enforce()
+
+    def _stop_tutorial_lock(self):
+        job=getattr(self,'_tutorial_lock_job',None)
+        if job:
+            try:self.after_cancel(job)
+            except tk.TclError:pass
+        self._tutorial_lock_job=None
+        self._tutorial_geometry=None
+        self._release_main_lock()
     def resize_cards(self,event):
         self.canvas.itemconfigure(self.window,width=event.width)
         cols=1 if (self.interface_mode=='advanced' and self.view_mode=='compact') else (2 if event.width>=740 else 1)
@@ -1380,16 +1637,25 @@ class App(tk.Tk):
                 widget=widget.master
         except tk.TclError:pass
     def get_icon(self,item):
-        path=item.get('icon','')
-        if not path or Image is None:return None
-        try:
-            stamp=Path(path).stat().st_mtime_ns;key=(path,stamp)
-            if key not in self.images:
-                with Image.open(path) as im:
-                    im=ImageOps.exif_transpose(im).convert('RGBA');im.thumbnail((self._px(42),self._px(42)),Image.Resampling.LANCZOS)
-                    self.images[key]=ImageTk.PhotoImage(im,master=self)
-            return self.images[key]
-        except (OSError,ValueError):return None
+        if Image is None:return None
+        def load(path):
+            try:
+                stamp=Path(path).stat().st_mtime_ns;key=(path,stamp)
+                if key not in self.images:
+                    with Image.open(path) as im:
+                        im=ImageOps.exif_transpose(im).convert('RGBA');im.thumbnail((self._px(42),self._px(42)),Image.Resampling.LANCZOS)
+                        self.images[key]=ImageTk.PhotoImage(im,master=self)
+                return self.images[key]
+            except (OSError,ValueError):return None
+        custom=str(item.get('icon') or '').strip()
+        if custom:
+            photo=load(custom)
+            if photo is not None:return photo
+        try:auto=icones.icon_path_for_item(item,ICONS)
+        except Exception:auto=None
+        if auto:
+            return load(auto)
+        return None
     def _norm_search(self,text):
         import unicodedata
         value=unicodedata.normalize('NFKD',str(text or '')).encode('ascii','ignore').decode('ascii','ignore').lower()
@@ -1761,12 +2027,16 @@ class App(tk.Tk):
         try:
             BACKUPS.mkdir(parents=True,exist_ok=True)
             target=BACKUPS/f'catalogo-{stamp}-{reason}.json'
-            write_json(target,self.items)
+            write_json(target,self._items_for_storage())
             files=sorted((p for p in BACKUPS.glob('catalogo-*.json') if '-manual-' not in p.name),key=lambda p:p.stat().st_mtime,reverse=True)
             for old in files[MAX_AUTO_BACKUPS:]:
                 try:old.unlink()
                 except OSError:pass
             return target
+        except cripto.VaultCancelled:
+            return None
+        except cripto.VaultError as exc:
+            messagebox.showerror(tr('vault_title'),tr('vault_generic_error',exc=str(exc)));return None
         except (OSError,TypeError,ValueError) as exc:
             messagebox.showerror(tr('msg_auto_backup_error_title'),tr('msg_auto_backup_error',exc=str(exc)))
             return None
@@ -1797,9 +2067,13 @@ class App(tk.Tk):
             data=services.read_backup(path)
         except Exception as exc:
             messagebox.showerror(tr('msg_restore_backup_error_title'),tr('msg_restore_backup_invalid',exc=str(exc)));return False
+        prepared=self._prepare_loaded_items(data,require_vault=True)
+        if prepared is None:return False
         if self._create_auto_backup('antes-restauracao') is None:return False
-        self.items=data;self.active=None
-        self._clear_undo();self.save();self.refresh()
+        self.items=prepared;self.active=None
+        self._clear_undo()
+        if not self.save():return False
+        self.refresh()
         self._set_status(tr('msg_restore_backup_done',when=when))
         return True
 
@@ -1827,7 +2101,10 @@ class App(tk.Tk):
         )
         if not path:return
         target=Path(path)
-        try:write_json(target,self.items)
+        try:
+            payload=self._items_for_storage()
+            write_json(target,payload)
+        except cripto.VaultCancelled:return
         except Exception as exc:
             messagebox.showerror(tr('msg_backup_error_title'),tr('msg_backup_error',exc=str(exc)));return
         folder=target.parent
@@ -1845,6 +2122,9 @@ class App(tk.Tk):
         response=messagebox.askyesnocancel(tr('msg_import_title'),tr('msg_import_question'))
         if response is None:return
         if not response and not messagebox.askyesno(tr('msg_import_confirm_title'),tr('msg_import_confirm')):return
+        prepared=self._prepare_loaded_items(new_items,require_vault=True)
+        if prepared is None:return
+        new_items=prepared
         if self._create_auto_backup('antes-importar') is None:return
         try:shutil.copy2(self.catalog_path,self.catalog_path.with_suffix('.bak'))
         except Exception:pass
@@ -1911,6 +2191,7 @@ class App(tk.Tk):
             m.add_cascade(label=tr('menu_tools'),menu=tools)
         help_menu.add_command(label=tr('menu_keyboard_shortcuts'),accelerator='F1',command=self.open_help)
         help_menu.add_command(label=tr('menu_tutorial'),command=self.open_tutorial)
+        help_menu.add_command(label=tr('menu_advanced_tutorial'),command=lambda:self.open_tutorial(advanced=True))
         help_menu.add_separator()
         help_menu.add_command(label=tr('menu_about'),command=self.open_about)
         m.add_cascade(label=tr('menu_help'),menu=help_menu)
@@ -2078,8 +2359,9 @@ class App(tk.Tk):
         tk.Label(wrap,text='•  '+tr('help_mouse_double'),bg=BG,fg=MUTED,font=ui.font_tuple(fonts,'ui',10),anchor='w',justify='left',wraplength=520).pack(anchor='w',pady=2)
         footer=tk.Frame(wrap,bg=BG);footer.pack(fill='x',pady=(18,0))
         self.button(footer,tr('help_btn_tutorial'),lambda:(w.destroy(),self.open_tutorial()),height=36).pack(side='left')
+        self.button(footer,tr('tutorial_advanced_help_btn'),lambda:(w.destroy(),self.open_tutorial(advanced=True)),height=36).pack(side='left',padx=(8,0))
         self.button(footer,tr('btn_close'),w.destroy,primary=True,height=36).pack(side='right')
-        self._center_dialog(w,min_width=560)
+        self._center_dialog(w,min_width=720)
 
     def open_about(self):
         fonts=self.fonts;tokens=THEME
@@ -2139,6 +2421,7 @@ class App(tk.Tk):
             f'Central de Instalação v{VERSION} — diagnóstico',
             f'Theme: {THEME_NAME} | Language: {CURRENT_LANG}',
             f'Interface: {self.interface_mode} | View: {self.view_mode} | Sort: {self.sort_mode}',
+            f'Password vault: AES-256-GCM + Argon2id | configured: {cripto.vault_exists(VAULT_FILE)} | unlocked: {bool(self._vault_key)}',
             f'OS: {windows}',
             f'Python: {sys.version.split()[0]} | frozen: {bool(getattr(sys,"frozen",False))} | Tk: {self.tk.call("info","patchlevel")}',
             f'Pillow: {pillow}',
@@ -2174,6 +2457,7 @@ class App(tk.Tk):
         x=max(0,min(x,max(0,sw-width-8)))
         y=max(0,min(y,max(0,sh-height-50)))
         geom=f'{width}x{height}+{x}+{y}'
+        window._last_geometry=geom
         window.geometry(geom)
         def reapply_geometry():
             try:
@@ -2183,18 +2467,21 @@ class App(tk.Tk):
         window.after(240,reapply_geometry)
         return width,height
 
-    def open_tutorial(self,first_run=False):
+    def open_tutorial(self,first_run=False,advanced=False):
         existing=getattr(self,'_tutorial_window',None)
         if existing is not None and existing.winfo_exists():
             existing.lift();existing.focus_force();return
         if getattr(self,'_tour_window',None) is not None and self._tour_window.winfo_exists():return
         fonts=self.fonts;tokens=THEME
-        w=tk.Toplevel(self);w.title(tr('tutorial_window_title'));w.configure(bg=BG);w.transient(self);w.resizable(False,True);self._style_dialog(w);w.grab_set()
+        window_title=tr('tutorial_advanced_window_title' if advanced else 'tutorial_window_title')
+        subtitle=tr('tutorial_advanced_subtitle' if advanced else 'tutorial_subtitle')
+        w=tk.Toplevel(self);w.title(window_title);w.configure(bg=BG);w.transient(self);w.resizable(False,False);self._style_dialog(w);w.grab_set()
         self._tutorial_window=w
         def close_tutorial(start_tour=False):
             if w is not self._tutorial_window or not w.winfo_exists():return
             err=mark_tutorial_welcome_seen()
             self._tutorial_window=None
+            self._stop_tutorial_lock()
             try:w.grab_release()
             except tk.TclError:pass
             w.destroy()
@@ -2209,9 +2496,9 @@ class App(tk.Tk):
         ui.create_brand_mark(head,tokens,size=54,bg=BG).pack(side='left',padx=(0,14))
         ht=tk.Frame(head,bg=BG);ht.pack(side='left',fill='x',expand=True)
         title_row=tk.Frame(ht,bg=BG);title_row.pack(anchor='w')
-        tk.Label(title_row,text=tr('tutorial_window_title'),bg=BG,fg=TEXT,font=ui.font_tuple(fonts,'display',19,'bold')).pack(side='left')
+        tk.Label(title_row,text=window_title,bg=BG,fg=TEXT,font=ui.font_tuple(fonts,'display',19,'bold')).pack(side='left')
         tk.Label(title_row,text='v'+VERSION,bg=tokens['accent_soft'],fg=tokens['on_accent_soft'],font=ui.font_tuple(fonts,'ui',9,'bold'),padx=8,pady=2).pack(side='left',padx=(10,0),pady=(2,0))
-        tk.Label(ht,text=tr('tutorial_subtitle'),bg=BG,fg=MUTED,font=ui.font_tuple(fonts,'ui',10),justify='left',anchor='w',wraplength=680).pack(anchor='w',pady=(4,0))
+        tk.Label(ht,text=subtitle,bg=BG,fg=MUTED,font=ui.font_tuple(fonts,'ui',10),justify='left',anchor='w',wraplength=680).pack(anchor='w',pady=(4,0))
         tk.Frame(wrap,bg=BORDER,height=1).pack(fill='x',pady=(14,0))
         footer_card=tk.Frame(wrap,bg=tokens['surface'],highlightthickness=1,highlightbackground=BORDER)
         footer_card.pack(side='bottom',fill='x',pady=(10,0))
@@ -2233,7 +2520,7 @@ class App(tk.Tk):
         canvas.bind('<Configure>',lambda e:canvas.itemconfigure(window,width=e.width))
         width=min(920,max(620,self.winfo_screenwidth()-100));height=min(780,max(480,self.winfo_screenheight()-120))
         wrap_text=max(420,width-220)
-        for i,sec in enumerate(tutorial_sections(),1):
+        for i,sec in enumerate(tutorial_sections(advanced=advanced),1):
             card=tk.Frame(body,bg=tokens['surface'],highlightthickness=1,highlightbackground=BORDER)
             card.pack(fill='x',pady=(0,10))
             tk.Frame(card,bg=tokens['accent'],width=4).pack(side='left',fill='y')
@@ -2257,6 +2544,7 @@ class App(tk.Tk):
         w.bind('<Home>',lambda e:canvas.yview_moveto(0))
         w.bind('<End>',lambda e:canvas.yview_moveto(1))
         self._center_sized_dialog(w,width,height)
+        self._start_tutorial_lock(w,getattr(w,'_last_geometry',None))
         canvas.yview_moveto(0)
         w.lift();w.focus_force()
 
@@ -2279,6 +2567,7 @@ class App(tk.Tk):
         if getattr(self,'_tour_window',None) is not None and self._tour_window.winfo_exists():return
         steps=tour_steps()
         if not steps:return
+        self._lock_main_window()
         self._tour_steps_list=steps;self._tour_index=0
         fonts=self.fonts;tokens=THEME
         w=tk.Toplevel(self);w.withdraw();w.title(tr('tour_window_title'));w.configure(bg=BG);w.resizable(False,False);w.transient(self);self._style_dialog(w)
@@ -2424,6 +2713,7 @@ class App(tk.Tk):
             except tk.TclError:pass
         self._tour_track_job=None
         self._clear_tour_highlights()
+        self._release_main_lock()
         try:
             if w.winfo_exists():
                 try:w.grab_release()
@@ -2528,6 +2818,9 @@ class App(tk.Tk):
         if self.busy:return
         jobs=[(n,dict(i)) for n,i in enumerate(self.items) if i.get('selected')]
         if not jobs:return messagebox.showinfo(tr('msg_no_selection_title'),tr('msg_no_selection'))
+        if any(item.get('password') or item.get('password_enc') for _,item in jobs):
+            if not self._ensure_vault_unlocked():return
+            jobs=[(n,dict(self.items[n])) for n,_ in jobs]
         errors,warnings=services.preflight_jobs(jobs,tr)
         if errors:
             messagebox.showwarning(tr('preflight_title'),tr('preflight_errors_header')+'\n\n'+'\n'.join('•  '+error for error in errors))
@@ -3107,6 +3400,13 @@ class App(tk.Tk):
         return self._open_item_editor(item)
 
     def _open_item_editor(self,item):
+        if item.get('password_enc'):
+            if not self._ensure_vault_unlocked():return False
+            if item.get('password_enc') and self._vault_key:
+                try:
+                    item['password']=cripto.decrypt_password(self._vault_key,item['password_enc']);item.pop('password_enc',None)
+                except cripto.VaultError:
+                    messagebox.showerror(tr('vault_title'),tr('vault_corrupt_or_wrong'));return False
         tokens=THEME;fonts=self.fonts
         w=tk.Toplevel(self);w.title(tr('msg_edit_window',name=item.get('name','')));w.configure(bg=BG);w.transient(self);w.grab_set();self._style_dialog(w)
         w.minsize(820,560)
@@ -3259,9 +3559,11 @@ class App(tk.Tk):
                         owned=ICONS/(uuid.uuid4().hex+'.png');normalized.save(owned)
                     data['icon']=str(owned)
                 data['password']=password.get()
+                if data['password'] and not self._ensure_vault_unlocked():return
                 item.update(data,silent=silent.get(),desktop=desktop.get(),startmenu=startmenu.get(),status=tr('status_ready_short'))
                 item.update(profile_state)
-                self.save();self.refresh()
+                if not self.save():return
+                self.refresh()
                 self._set_status(tr('msg_item_saved',name=self._short_name(data['name'])))
                 result['saved']=True;w.destroy()
             except Exception as exc:messagebox.showerror(tr('msg_edit_title_error'),str(exc),parent=w)
@@ -3691,11 +3993,15 @@ class App(tk.Tk):
         try:data=services.read_backup(target)
         except Exception as exc:
             messagebox.showerror(tr('msg_catalog_error_title'),tr('catalog_open_error',exc=str(exc)));return
-        try:self.save()
+        prepared=self._prepare_loaded_items(data,require_vault=True)
+        if prepared is None:return
+        try:
+            if not self.save():return
         except Exception as exc:
             messagebox.showerror(tr('msg_catalog_error_title'),tr('catalog_save_error',exc=str(exc)));return
         self.catalog_path=target;err=save_active_catalog(target)
-        self.items=data;self.active=None;self._clear_undo();self.active_filter='all'
+        self.items=prepared;self.active=None;self._clear_undo();self.active_filter='all'
+        self.save()
         if getattr(self,'filter_var',None) is not None and getattr(self,'_filter_labels',None):self.filter_var.set(self._filter_labels[0])
         self.root_text.set(self._root_caption());self.refresh()
         self._set_status(tr('catalog_opened',name=target.name))
@@ -3707,7 +4013,9 @@ class App(tk.Tk):
         if not path:return
         target=Path(path)
         try:
-            write_json(target,self.items);err=save_active_catalog(target)
+            payload=self._items_for_storage()
+            write_json(target,payload);err=save_active_catalog(target)
+        except cripto.VaultCancelled:return
         except Exception as exc:
             messagebox.showerror(tr('catalog_overwrite_title'),tr('catalog_save_error',exc=str(exc)));return
         self.catalog_path=target;self.root_text.set(self._root_caption())
@@ -3757,7 +4065,10 @@ class App(tk.Tk):
 
     def close(self):
         if self.busy:return messagebox.showinfo(tr('msg_processing_title'),tr('msg_processing'))
-        self.save();self.destroy()
+        if not self.save():
+            if not messagebox.askyesno(tr('vault_title'),tr('vault_close_blocked')):
+                return
+        self.destroy()
 
 if __name__=='__main__':
     if sys.platform!='win32':raise SystemExit('Esta versão é destinada ao Windows.')

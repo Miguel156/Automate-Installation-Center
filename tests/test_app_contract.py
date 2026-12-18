@@ -3,6 +3,7 @@ import re
 import unittest
 from pathlib import Path
 from textos_130 import TEXTOS_130
+from textos_131 import TEXTOS_131
 
 ROOT = Path(__file__).resolve().parents[1]
 MAIN = ROOT / "central_instalacao_visual.py"
@@ -26,18 +27,18 @@ class AppContractTest(unittest.TestCase):
         cls.source = MAIN.read_text(encoding="utf-8")
         base_translations = constant_assignment(cls.source, "TRANSLATIONS")
         cls.translations = {
-            lang: {**base_translations[lang], **TEXTOS_130[lang]}
+            lang: {**base_translations[lang], **TEXTOS_130[lang], **TEXTOS_131[lang]}
             for lang in ("pt", "en")
         }
 
     def test_version_is_correct(self):
-        self.assertEqual(constant_assignment(self.source, "VERSION"), "1.3.0")
+        self.assertEqual(constant_assignment(self.source, "VERSION"), "1.3.1")
         self.assertNotIn("0.9.0", self.source)
 
     def test_build_uses_the_same_version(self):
         import compilar
 
-        self.assertEqual(compilar.app_version(), "1.3.0")
+        self.assertEqual(compilar.app_version(), "1.3.1")
 
     def test_version_110_features_are_present(self):
         self.assertEqual(constant_assignment(self.source, "MAX_AUTO_BACKUPS"), 20)
@@ -205,6 +206,73 @@ class AppContractTest(unittest.TestCase):
         self.assertEqual(set(TEXTOS_130["pt"]), set(TEXTOS_130["en"]))
         self.assertTrue(all(value.strip() for value in TEXTOS_130["pt"].values()))
         self.assertTrue(all(value.strip() for value in TEXTOS_130["en"].values()))
+
+    def test_version_131_features_are_present(self):
+        import tutorial_central
+
+        self.assertIn("from textos_131 import TEXTOS_131", self.source)
+        self.assertIn("VAULT_FILE=ROOT/'cofre_senhas.json'", self.source)
+        for snippet in (
+            "def _ensure_vault_unlocked",
+            "def _vault_password_dialog",
+            "def _items_for_storage",
+            "def _prepare_loaded_items",
+            "def _vault_startup_check",
+            "def _start_tutorial_lock",
+            "def _stop_tutorial_lock",
+            "def open_tutorial(self,first_run=False,advanced=False)",
+            "def advanced_tutorial_sections",
+            "icones.icon_path_for_item(item,ICONS)",
+            "cripto.tokenize_items(self.items,self._vault_key)",
+            "cripto.normalize_items(data)",
+            "self._lock_main_window()",
+            "self._release_main_lock()",
+        ):
+            self.assertIn(snippet, self.source)
+        # Cobertura do tutorial Avançado e paridade PT/EN.
+        advanced = tutorial_central.ADVANCED_TUTORIAL_SECTIONS
+        self.assertEqual(set(advanced), {"pt", "en"})
+        self.assertEqual(len(advanced["pt"]), len(advanced["en"]))
+        self.assertGreaterEqual(len(advanced["pt"]), 15)
+        for lang in ("pt", "en"):
+            for section in advanced[lang]:
+                self.assertTrue(section["title"].strip())
+                self.assertTrue(section["intro"].strip())
+                self.assertGreaterEqual(len(section["bullets"]), 3)
+                self.assertTrue(all(b.strip() for b in section["bullets"]))
+        pt_text = " ".join(s["title"] + " " + s["intro"] + " " + " ".join(s["bullets"]) for s in advanced["pt"]).lower()
+        en_text = " ".join(s["title"] + " " + s["intro"] + " " + " ".join(s["bullets"]) for s in advanced["en"]).lower()
+        for word in ("busca", "filtros", "histórico", "backups", "kits", "perfis", "relatório", "atualizações", "cofre", "ícone", "senha mestra", "aes-256-gcm", "argon2id"):
+            self.assertIn(word, pt_text)
+        for word in ("search", "filters", "history", "backups", "kits", "profiles", "report", "updates", "vault", "icon", "master password", "aes-256-gcm", "argon2id"):
+            self.assertIn(word, en_text)
+        self.assertIn("TUTORIAL_SECTIONS[\"pt\"].append", (ROOT / "tutorial_central.py").read_text(encoding="utf-8"))
+        for key in (
+            "menu_advanced_tutorial",
+            "tutorial_advanced_help_btn",
+            "tutorial_advanced_window_title",
+            "tutorial_advanced_subtitle",
+            "vault_title",
+            "vault_create_intro",
+            "vault_unlock_intro",
+            "vault_master_password",
+            "vault_confirm_password",
+            "vault_show_password",
+            "vault_btn_create",
+            "vault_btn_unlock",
+            "vault_wrong_password",
+            "vault_min_length",
+            "vault_mismatch",
+            "vault_created_status",
+            "vault_unlocked_status",
+            "vault_locked_status",
+            "vault_backup_migrated",
+        ):
+            self.assertIn(key, self.translations["pt"])
+            self.assertIn(key, self.translations["en"])
+        self.assertIn("from argon2.low_level import Type, hash_secret_raw", (ROOT / "cripto_senhas.py").read_text(encoding="utf-8"))
+        self.assertIn("AESGCM", (ROOT / "cripto_senhas.py").read_text(encoding="utf-8"))
+        self.assertIn("SHGetFileInfoW", (ROOT / "icones_aplicativos.py").read_text(encoding="utf-8"))
 
     def test_color_picker_was_removed(self):
         self.assertNotIn("colorchooser", self.source)

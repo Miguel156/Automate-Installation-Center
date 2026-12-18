@@ -86,6 +86,7 @@ def self_test():
         from PIL import Image, __version__ as pillow_version
         import tkinter
         import perfis_instalacao
+        import cripto_senhas, icones_aplicativos
         details['profiles']=len(perfis_instalacao.load_profiles());details['tk']=tkinter.TkVersion;details['pillow']=pillow_version
         exe=find_7zip();details['7zip']=exe
         flags=getattr(subprocess,'CREATE_NO_WINDOW',0)
@@ -98,6 +99,15 @@ def self_test():
             r=run_process([exe,'x',str(archive),'-o'+str(dest),'-pcentral-autoteste','-y'],capture_output=True,creationflags=flags,timeout=30)
             if r.returncode or (dest/payload.name).read_bytes()!=payload.read_bytes():raise RuntimeError('Falha na extração integrada com senha.')
             details['zip_password_extraction']='OK'
+            vault=base/'cofre-autoteste.json'
+            key=cripto_senhas.create_vault(vault,'central-autoteste-1.3.1')
+            unlocked=cripto_senhas.unlock_vault(vault,'central-autoteste-1.3.1')
+            token=cripto_senhas.encrypt_password(unlocked,'senha-teste-1.3.1')
+            if key!=unlocked or cripto_senhas.decrypt_password(key,token)!='senha-teste-1.3.1':raise RuntimeError('Falha no cofre AES-256-GCM/Argon2id.')
+            if 'senha-teste-1.3.1' in vault.read_text(encoding='utf-8') or 'senha-teste-1.3.1' in token:raise RuntimeError('Senha em texto simples detectada no cofre.')
+            details['vault_aes_argon2']='OK'
+            icon_target=base/'icone-autoteste.png'
+            details['icon_extraction']='OK' if icones_aplicativos.extract_icon_to_png(Path(sys.executable),icon_target) and icon_target.stat().st_size>0 else 'FALLBACK'
         manifest=resource_path('build_manifest.json')
         if manifest.exists():
             data=json.loads(manifest.read_text(encoding='utf-8'))

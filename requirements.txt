@@ -1,1 +1,3 @@
 Pillow>=10.0
+cryptography>=44
+argon2-cffi>=23

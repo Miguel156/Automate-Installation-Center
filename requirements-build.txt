@@ -1,2 +1,4 @@
 Pillow>=10.0
 PyInstaller>=6.9,<7
+cryptography>=44
+argon2-cffi>=23

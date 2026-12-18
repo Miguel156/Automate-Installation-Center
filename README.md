@@ -6,26 +6,31 @@
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-0B6B66?style=flat-square&logo=python&logoColor=white)](#desenvolvimento)
 [![Testes](https://github.com/Miguel156/Automate-Installation-Center/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/Miguel156/Automate-Installation-Center/actions/workflows/tests.yml)
 
-**Instale, extraia e organize seus programas no Windows em um só lugar — agora com interface Básica e Avançada, busca e filtros, configuração em níveis, perfis editáveis, histórico, simulação, backups etiquetados, kits e relatórios.**
+**Instale, extraia e organize seus programas no Windows em um só lugar — agora com interface Básica e Avançada, tutorial dedicado da interface Avançada, ícones automáticos dos aplicativos, cofre de senhas AES-256-GCM + Argon2id, busca e filtros, perfis editáveis, histórico, simulação, backups etiquetados, kits e relatórios.**
 
 **Português (Brasil)** | [English](README.en.md)
 
 | Claro | Escuro |
 | :---: | :---: |
-| ![Central de Instalação no tema claro, interface Avançada](docs/preview-light.png) | ![Central de Instalação no tema escuro, interface Avançada](docs/preview-dark.png) |
+| ![Central de Instalação no tema claro, interface Avançada com ícones automáticos](docs/preview-light.png) | ![Central de Instalação no tema escuro, interface Avançada](docs/preview-dark.png) |
 
-![Central de Instalação em inglês, tema escuro](docs/preview-en.png)
+![Central de Instalação em inglês, tema claro](docs/preview-en.png)
+
+O tutorial dedicado explica a interface Avançada em detalhes, e a janela fica fixa e travada sobre o aplicativo durante a leitura:
+
+![Tutorial da interface Avançada em português](docs/preview-tutorial-advanced.png)
 
 ## Em resumo
 
 | | |
 | --- | --- |
-| **Versão** | 1.3.0 |
+| **Versão** | 1.3.1 |
 | **Plataforma** | Windows 10 e 11 (x64) |
 | **Interface** | Python + Tkinter |
 | **Interfaces** | Básica (essencial) e Avançada (completa), com seletor no cabeçalho |
 | **Temas** | Claro e Escuro, com paletas fixas |
 | **Idiomas** | Português (Brasil) e Inglês |
+| **Cofre de senhas** | AES-256-GCM + Argon2id (senha mestra definida por você) |
 | **Distribuição** | `CentralInstalacao.exe` (arquivo único) |
 | **Licença** | MIT |
 
@@ -37,6 +42,9 @@ A **Central de Instalação** reúne instaladores EXE/MSI, arquivos compactados 
 - **Extração de compactados** — `.zip`, `.7z`, `.rar`, `.tar`, `.gz`, `.bz2` e `.xz`, com suporte a senha, usando o motor 7-Zip integrado.
 - **Perfis de instalador** — reconhece arquivos conhecidos (7-Zip, WinRAR, VLC, Chrome e outros) e sugere os argumentos corretos. O gerenciador de perfis permite criar, editar, duplicar, importar, exportar e restaurar perfis sem editar JSON manualmente.
 - **Duas interfaces** — a Básica mostra só o essencial; a Avançada revela filtros, ordenação, lista compacta, caminho do catálogo, log visível e o menu Ferramentas. A escolha fica salva.
+- **Tutorial dedicado da interface Avançada** — guia detalhado em 15 seções, em Português e Inglês, cobrindo a barra de ações e o menu Ferramentas, busca/filtros/ordenação, cartões e lista compacta, configuração Básica × Avançada, perfis, cadastro em lote, pré-voo, histórico, simulação, logs, backups, kits, catálogos múltiplos, atualizações, atalhos e o cofre de senhas. Acesse por **Mais opções → Ajuda → Tutorial da interface Avançada** ou pelo botão na Ajuda (`F1`). A janela não pode ser redimensionada nem movida e fica no topo, bloqueando a janela principal até ser fechada.
+- **Ícones automáticos dos aplicativos** — os cartões da interface Avançada extraem o ícone real do instalador `.exe`/`.msi`, do executável portátil já extraído ou do executável interno, usando a API do Windows e cache em `icones/auto-*.png`. Um ícone personalizado escolhido por você tem prioridade; quando não há ícone extraível, o selo EXE/MSI/ZIP continua como fallback. Nada é executado para ler o ícone.
+- **Cofre de senhas criptografado** — as senhas dos compactados são protegidas por **AES-256-GCM** com chave derivada por **Argon2id** (64 MiB, 3 iterações, 4 fluxos), a partir de uma senha mestra de pelo menos 8 caracteres que você define. A senha mestra não é armazenada e não tem recuperação; a chave fica somente na memória durante a sessão. Catálogo, backups e cópias antigas em texto simples são migrados para tokens `enc:v1:…`.
 - **Catálogo com busca, filtros e ordenação** — busca em tempo real por nome, descrição, origem, perfil, status ou tipo; filtros Todos, Prontos, Erros, Selecionados, EXE/MSI e Compactados; ordenação por padrão, nome, status ou tipo; visão em cartões ou lista compacta.
 - **Configuração em níveis Básico e Avançado** — nome, origem, ação, destino e argumentos ficam à mão; senha, executável portátil, atalhos, ícone e subpasta interna aparecem em “Mostrar opções avançadas” na interface Básica e já abertas na Avançada.
 - **Adicionar pasta e cadastro em lote** — varredura de uma pasta com vários instaladores e compactados, resumo em lote com perfis sugeridos, opção de aplicar os argumentos dos perfis compatíveis, revisar um por um ou configurar depois.
@@ -51,13 +59,70 @@ A **Central de Instalação** reúne instaladores EXE/MSI, arquivos compactados 
 - **Catálogos múltiplos** — “Abrir catálogo…” e “Salvar catálogo como…” permitem separar Trabalho, Pessoal ou qualquer outro conjunto; o catálogo ativo fica salvo.
 - **Verificação de atualizações** — consulta a release mais recente do GitHub, compara com a versão atual e mostra as notas com botão para abrir o download no navegador. Nunca baixa nem instala nada sozinha e avisa se estiver offline.
 - **Acessibilidade e teclado** — foco visível, dicas nos controles principais, `Ctrl+F` para buscar, setas para navegar entre cartões, `Espaço` para marcar/desmarcar e `Enter` para configurar o cartão ativo, além dos atalhos anteriores.
-- **Tutorial completo e tour guiado** — na primeira abertura, uma caixa de boas-vindas apresenta todas as funções e pergunta se você quer o tour guiado pela ferramenta, com 7 passos que destacam os controles. O tutorial pode ser reaberto em Mais opções → Ajuda → Tutorial da Central e funciona em Português e Inglês.
+- **Tutorial completo, tutorial Avançado e tour guiado** — na primeira abertura, uma caixa de boas-vindas apresenta todas as funções e pergunta se você quer o tour guiado pela ferramenta, com 7 passos que destacam os controles. O tutorial completo (10 seções, incluindo as novidades 1.3.1), o tutorial dedicado da interface Avançada (15 seções) e o tour funcionam em Português e Inglês.
 - **Menu Mais opções por contexto** — grupos Catálogo, Item selecionado (com o nome do programa), Ferramentas (na interface Avançada) e Ajuda; as ações incompatíveis ficam desabilitadas quando não há seleção ou durante a fila, e Remover aparece destacado como ação de perigo.
 - **Menu de contexto nos cartões** — botão direito para configurar, abrir a pasta do item, abrir o local do arquivo de origem, copiar o caminho de origem, criar atalhos, mover para cima/baixo e remover.
 - **Atalhos de teclado, Ajuda e Sobre** — `F1` mostra os atalhos; o diálogo Sobre traz versão, licença, repositório, issues, verificação de atualizações, licenças de terceiros e diagnóstico copiável sem senhas nem caminhos pessoais.
 - **Desfazer remoção e feedback na barra de status** — `Ctrl+Z` ou o botão Desfazer recoloca o item na posição original; cada ação confirma o resultado na barra de status e pode oferecer atalhos como Abrir pasta ou Reexecutar falhas.
 - **Dois temas fixos e interface bilíngue** — temas Claro e Escuro com a mesma identidade visual, em Português e Inglês.
 - **Sem surpresas ao adicionar** — nada é executado apenas ao cadastrar um arquivo. A execução da fila sempre passa pelo pré-voo e pela confirmação.
+
+## Novidades da versão 1.3.1
+
+### Tutorial dedicado da interface Avançada, com janela fixa e travada
+
+A interface Avançada ganhou um tutorial próprio, detalhado e independente do tutorial completo. Ele tem **15 seções em cada idioma** e explica, com exemplos de uso:
+
+- a barra de ações e o menu **Ferramentas**, incluindo quando cada comando fica habilitado;
+- busca em tempo real, filtros combinados (Todos, Prontos, Erros, Selecionados, EXE/MSI, Compactados), ordenação e o contador de resultados;
+- cartões completos, **Lista compacta**, selo de perfil e os ícones automáticos/personalizados;
+- **opções Básicas e opções Avançadas** da configuração: o que aparece nas duas interfaces, o que fica atrás de “Mostrar opções avançadas” e como agem subpasta interna, executável portátil e atalhos;
+- perfis de instalador e o **Gerenciador de perfis**, cadastro em lote por pasta, pré-voo, fila, parada segura, histórico, **Reexecutar falhas** e relatórios HTML/Markdown/JSON;
+- simulação e **Visualizador de logs**, backups automáticos/manuais, kits, catálogos múltiplos e verificação de atualizações;
+- o **cofre de senhas** e seu impacto no catálogo, nos backups e no uso diário;
+- atalhos de teclado, acessibilidade, aparência, diagnóstico e boas práticas de segurança.
+
+O tutorial é aberto por **Mais opções → Ajuda → Tutorial da interface Avançada…** ou pelo botão **Tutorial da interface Avançada** no diálogo de Ajuda (`F1`). Ele funciona em Português e Inglês, seguindo o idioma ativo.
+
+Enquanto a janela do tutorial está aberta, ela é **fixa e travada**: não pode ser redimensionada, fica sempre no topo (`-topmost`), mantém o foco e a geometria reaplicados a cada 220 ms (com `SetWindowPos` no Windows para resistir a arrastos), captura a entrada (`grab_set`) e deixa a janela principal **desabilitada** (`-disabled`). Assim o usuário não consegue sobrepor, mover ou interagir com a Central enquanto lê. O bloqueio é removido ao fechar por `Esc`, pelo “X” ou pelo botão **Fechar** — e, se o tutorial for fechado com **Iniciar tour guiado**, o tour assume o bloqueio e os destaques no topo. O tutorial automático de primeira abertura continua funcionando como antes: na primeira vez ele aparece; depois, só quando solicitado. O tour guiado também passou a bloquear a janela principal enquanto está ativo.
+
+| Tutorial da interface Avançada (PT) | Tutorial da interface Avançada (EN) |
+| :---: | :---: |
+| ![Tutorial dedicado da interface Avançada em português](docs/preview-tutorial-advanced.png) | ![Tutorial dedicado da interface Avançada em inglês](docs/preview-tutorial-advanced-en.png) |
+
+O tutorial completo também foi atualizado com a seção **“Novidades da versão 1.3.1: tutorial Avançado, ícones e cofre”**: ele passa a ter 10 seções por idioma, e as imagens em inglês estão em [preview-tutorial-en.png](docs/preview-tutorial-en.png) e [preview-tour-en.png](docs/preview-tour-en.png).
+
+### Ícones automáticos dos aplicativos
+
+Os cartões da interface Avançada agora mostram o **ícone real do aplicativo** quando ele pode ser obtido. A extração é feita localmente com a API do Windows (`SHGetFileInfoW` e, como alternativa, `ExtractIconExW`), convertendo o `HICON` para PNG RGBA de até 64×64 com biblioteca Pillow; se o bitmap de cor tiver alfa vazio, a máscara do ícone é usada como transparência. O arquivo original nunca é alterado e **nada é executado** para ler o ícone.
+
+A ordem de prioridade é:
+
+1. **ícone personalizado** escolhido no editor (PNG/JPG em `icon`), que sempre vence;
+2. executável portátil extraído (`dest/portable`), quando a ação é de extração e o `.exe` já existe em disco;
+3. instalador interno (`dest/inner`) para itens “Extrair e instalar”, quando é um `.exe`/`.msi` já disponível;
+4. o próprio arquivo de origem, se for `.exe` ou `.msi` existente;
+5. se o item é um compactado ainda não extraído ou o arquivo não tem ícone extraível, o cartão mantém o **selo EXE/MSI/ZIP** como fallback.
+
+Os PNGs extraídos ficam em `%LOCALAPPDATA%\CentralInstalacaoVisual\icones\auto-<hash>.png`, com nome derivado de caminho resolvido, tamanho e data de modificação do arquivo — o cache é reutilizado e renovado automaticamente quando o instalador muda. O ícone personalizado pode ser removido com **Limpar** no editor para que o ícone automático volte a aparecer. O ícone também é verificado no autoteste do executável (`icon_extraction`).
+
+### Cofre de senhas: AES-256-GCM + Argon2id
+
+As senhas dos arquivos compactados deixaram de ser gravadas em texto simples. A proteção escolhida foi **AES-256-GCM + Argon2id**, com senha mestra definida por você:
+
+- Na primeira senha salva (ou ao atualizar um catálogo/backup antigo com senhas em texto simples), a Central pede para **criar uma senha mestra** com pelo menos 8 caracteres e confirmação. Use uma frase longa e única. A senha mestra não é armazenada em lugar algum e não há recuperação.
+- A chave de 256 bits é derivada com **Argon2id** — 64 MiB de memória, 3 iterações, 4 fluxos, sal aleatório de 16 bytes e saída de 32 bytes (`time_cost=3`, `memory_cost=65536`, `parallelism=4`). Cada senha é cifrada com **AES-256-GCM**, nonce aleatório de 96 bits e dado associado próprio; o resultado é gravado como token `enc:v1:…` no campo `password`.
+- O arquivo `cofre_senhas.json` guarda apenas versão, algoritmo, parâmetros, sal e um verificador da senha mestra (também selado com AES-GCM). Ele **não** contém a senha mestra nem a chave. A chave derivada existe somente na memória durante a sessão e é descartada ao fechar a Central.
+- Ao abrir a Central com senhas cifradas, o desbloqueio é pedido uma vez; ao executar ou editar um item com senha, o cofre pede desbloqueio se ainda estiver bloqueado. Enquanto bloqueado, salvar preserva os tokens existentes e **não grava senhas em texto simples**; operações que precisam de senha são canceladas ou pedem a senha mestra.
+- Ao criar o cofre, o catálogo ativo e arquivos JSON/`.bak` locais antigos (catálogo, backups automáticos, backups manuais etiquetados e cópias `.bak`) que ainda tinham senhas em texto simples são migrados automaticamente para tokens cifrados. Backups novos, manuais e automáticos, já nascem cifrados; o catálogo padrão e os catálogos abertos com **Salvar catálogo como** também.
+- Logs, simulação, relatórios, kits e **Sobre → Copiar diagnóstico** nunca exibem senhas. A senha descriptografada existe na memória do processo durante a execução do item, como qualquer senha digitada; o cofre protege os arquivos em repouso, não um computador comprometido por malware enquanto a sessão está desbloqueada.
+- **Guarde a senha mestra com cuidado.** Se esquecê-la, as senhas salvas não poderão ser lidas — não existe pergunta secreta, chave de recuperação, backdoor ou suporte do desenvolvedor. Para levar os dados a outro computador, copie também `cofre_senhas.json` e leve a senha mestra; o arquivo sozinho não descriptografa nada.
+
+O cofre é compatível com a biblioteca `cryptography` (AES-GCM) e `argon2-cffi` (Argon2id), empacotadas no executável. O autoteste do build (`--self-test`) cria um cofre temporário, desbloqueia, cifra e decifra uma senha e confirma que ela não aparece em texto simples no arquivo nem no token.
+
+| Criação do cofre (PT) | Criação do cofre (EN) |
+| :---: | :---: |
+| ![Diálogo de criação do cofre de senhas em português](docs/preview-vault.png) | ![Diálogo de criação do cofre de senhas em inglês](docs/preview-vault-en.png) |
 
 ## Novidades da versão 1.3.0
 
@@ -137,14 +202,15 @@ Novos atalhos: `Ctrl+F` busca; `←`, `→`, `↑` e `↓` navegam pelos cartõe
 
 ### Tutorial e tour atualizados
 
-O tutorial completo ganhou a seção **“Novidades da versão 1.3.0: interface Básica e Avançada”**, com 9 seções em cada idioma; o tour guiado continua com 7 passos, agora destacando também os novos controles e explicando a interface Avançada e suas ferramentas. O conteúdo é carregado do módulo [`tutorial_central.py`](tutorial_central.py) e segue o idioma ativo.
+Na versão 1.3.0, o tutorial completo ganhou a seção **“Novidades da versão 1.3.0: interface Básica e Avançada”** e passou a ter 9 seções em cada idioma; na 1.3.1 ele recebeu a seção de novidades 1.3.1 e totaliza 10 seções. O tour guiado continua com 7 passos, destacando os novos controles e explicando a interface Avançada e suas ferramentas, e agora bloqueia a janela principal enquanto está ativo. O conteúdo é carregado do módulo [`tutorial_central.py`](tutorial_central.py) e segue o idioma ativo.
 
 | Tutorial da Central | Tour guiado |
 | :---: | :---: |
-| ![Tutorial completo da versão 1.3.0](docs/preview-tutorial.png) | ![Tour guiado destacando o menu Mais opções](docs/preview-tour.png) |
+| ![Tutorial completo da versão 1.3.1](docs/preview-tutorial.png) | ![Tour guiado destacando o menu Mais opções](docs/preview-tour.png) |
 
 ### Atualizações anteriores
 
+- **1.3.0** — interface Básica/Avançada, busca, filtros, ordenação, lista compacta, configuração em níveis, gerenciador de perfis, cadastro em lote, pré-voo, histórico, reexecução de falhas, simulação, visualizador de logs, backups, kits, catálogos múltiplos, relatórios e verificação de atualizações.
 - **1.2.0** — tutorial completo na primeira abertura, tour guiado em 7 passos e tutorial sempre disponível em Mais opções → Ajuda; imagens em inglês: [tutorial](docs/preview-tutorial-en.png) e [tour](docs/preview-tour-en.png).
 - **1.1.0** — menu Mais opções organizado por contexto, menu de contexto nos cartões, atalhos de teclado, backups automáticos rotativos, restauração, desfazer remoção, Ajuda e Sobre reformulados.
 - **1.0.0** — primeira versão pública com catálogo, perfis, fila, extração, atalhos e identidade visual.
@@ -162,24 +228,25 @@ Os pares de texto da interface são verificados para contraste **WCAG AA** (mín
 
 ## Como usar
 
-1. Baixe `CentralInstalacao.exe` na página de [Releases](https://github.com/Miguel156/Automate-Installation-Center/releases/latest) ou o pacote `CentralInstalacao-1.3.0-onefile.zip`.
-2. Execute `CentralInstalacao.exe`. Não é necessário instalar Python, Pillow ou 7-Zip. Na primeira abertura, ele mostra o tutorial completo e pergunta se você quer o tour guiado pela ferramenta.
+1. Baixe `CentralInstalacao.exe` na página de [Releases](https://github.com/Miguel156/Automate-Installation-Center/releases/latest) ou o pacote `CentralInstalacao-1.3.1-onefile.zip`.
+2. Execute `CentralInstalacao.exe`. Não é necessário instalar Python, Pillow, 7-Zip, `cryptography` ou `argon2-cffi`. Na primeira abertura, ele mostra o tutorial completo e pergunta se você quer o tour guiado pela ferramenta; o **Tutorial da interface Avançada** fica em **Mais opções → Ajuda**.
 3. Escolha a interface **Básica** ou **Avançada** no cabeçalho. Você pode trocar quando quiser; na Avançada aparecem busca com filtros, ordenação, lista compacta, log e o menu Ferramentas.
-4. Clique em **＋ Adicionar** e escolha instaladores (`.exe`, `.msi`) ou arquivos compactados — ou use **Mais opções → Catálogo → Adicionar pasta com instaladores…** para cadastrar uma pasta inteira.
-5. Ajuste cada item: nome, descrição, ação, destino, argumentos, perfil sugerido, e as opções avançadas (senha, executável portátil, atalhos, ícone e subpasta interna).
+4. Clique em **＋ Adicionar** e escolha instaladores (`.exe`, `.msi`) ou arquivos compactados — ou use **Mais opções → Catálogo → Adicionar pasta com instaladores…** para cadastrar uma pasta inteira. Na interface Avançada, os cartões mostram o ícone real do aplicativo quando disponível.
+5. Ajuste cada item: nome, descrição, ação, destino, argumentos, perfil sugerido, e as opções avançadas (senha, executável portátil, atalhos, ícone personalizado e subpasta interna). Ao salvar a primeira senha de compactado, crie a **senha mestra** do cofre (mínimo 8 caracteres, sem recuperação); nas próximas sessões o cofre pede desbloqueio.
 6. Marque os programas desejados (ou aplique um kit) e clique em **Instalar selecionados**. Revise o resumo do pré-voo, incluindo eventuais avisos, e confirme.
 7. Acompanhe a fila, o progresso, o log e o histórico. Use **Simular fila** antes de executar se quiser conferir os comandos; use **Parar após o item atual** para interromper com segurança.
 8. Em caso de falhas, abra o **Histórico** e use **Reexecutar falhas** ou **Exportar relatório…**. Se precisar, abra **Ferramentas → Gerenciador de perfis** para ajustar sugestões de argumentos.
+9. Para dominar todos os recursos, abra **Mais opções → Ajuda → Tutorial da interface Avançada…** (ou use o botão no diálogo `F1`). A janela do tutorial fica fixa e travada sobre o aplicativo até ser fechada.
 
 > Dica: `Ctrl+F` busca, as setas navegam, `Espaço` marca/desmarca e `Enter` configura o cartão ativo. Clique com o botão direito em um cartão para abrir o menu do item; use **Mais opções** para o catálogo e pressione `F1` para consultar os atalhos. A barra de status confirma cada ação e pode oferecer **Abrir pasta**, **Desfazer** ou **Reexecutar falhas**.
 
-Seus dados ficam em `%LOCALAPPDATA%\CentralInstalacaoVisual`: `catalogo.json` (e outros catálogos escolhidos), `catalogo_ativo.json`, `interface.json`, `tema.json`, `idioma.json`, `tutorial.json`, `historico.json`, `kits.json`, `preferencias.json`, `perfis_instalacao_personalizados.json`, além de `logs`, `backups` e `icones`. O aplicativo não envia esses dados para a internet; a única consulta externa é a verificação de atualizações, quando você a solicita.
+Seus dados ficam em `%LOCALAPPDATA%\CentralInstalacaoVisual`: `catalogo.json` (e outros catálogos escolhidos), `catalogo_ativo.json`, `interface.json`, `tema.json`, `idioma.json`, `tutorial.json`, `historico.json`, `kits.json`, `preferencias.json`, `perfis_instalacao_personalizados.json` e `cofre_senhas.json` (somente sal, parâmetros e verificador — nunca a senha mestra), além de `logs`, `backups` e `icones` (cache de ícones automáticos `auto-*.png`). As senhas dos compactados no catálogo e nos backups são tokens `enc:v1:…`; não há senhas em texto simples nesses arquivos. O aplicativo não envia esses dados para a internet; a única consulta externa é a verificação de atualizações, quando você a solicita.
 
 ## Requisitos
 
-- **Para usar o executável:** Windows 10 ou 11 x64. Python, Pillow e 7-Zip já estão incluídos. Alguns instaladores podem pedir permissão de administrador (UAC), acesso à internet ou reinicialização.
-- **Para rodar a partir do código:** Python 3.10 ou superior com Tkinter e Pillow 10 ou superior (`pip install -r requirements.txt`). O motor 7-Zip x64 do projeto fica em `vendor/7zip`.
-- **Para gerar o executável:** Python x64, pacotes de `requirements-build.txt` (Pillow e PyInstaller) e uma instalação oficial do 7-Zip x64 — detectada em `Program Files` ou indicada com `--sevenzip`.
+- **Para usar o executável:** Windows 10 ou 11 x64. Python, Pillow, 7-Zip, `cryptography` (AES-256-GCM) e `argon2-cffi` (Argon2id) já estão incluídos. Alguns instaladores podem pedir permissão de administrador (UAC), acesso à internet ou reinicialização.
+- **Para rodar a partir do código:** Python 3.10 ou superior com Tkinter, Pillow 10 ou superior, `cryptography` 44 ou superior e `argon2-cffi` 23 ou superior (`pip install -r requirements.txt`). O motor 7-Zip x64 do projeto fica em `vendor/7zip`.
+- **Para gerar o executável:** Python x64, pacotes de `requirements-build.txt` (Pillow, PyInstaller, `cryptography`, `argon2-cffi` e suas dependências) e uma instalação oficial do 7-Zip x64 — detectada em `Program Files` ou indicada com `--sevenzip`.
 
 ## Desenvolvimento
 
@@ -205,32 +272,37 @@ pip install -r requirements-build.txt
 python compilar.py --mode onefile
 ```
 
-O executável fica em `dist\onefile\CentralInstalacao.exe` e o pacote `CentralInstalacao-1.3.0-onefile.zip` é criado na raiz do projeto. O build também gera `dist\onefile\Licencas`, o aviso `THIRD_PARTY_NOTICES.txt` e o `build_manifest.json`. Para uma versão de diagnóstico com console, use `python compilar.py --mode onedir --console`.
+O executável fica em `dist\onefile\CentralInstalacao.exe` e o pacote `CentralInstalacao-1.3.1-onefile.zip` é criado na raiz do projeto. O build também gera `dist\onefile\Licencas`, o aviso `THIRD_PARTY_NOTICES.txt` e o `build_manifest.json` (que inclui as versões de `cryptography` e `argon2-cffi`). Para uma versão de diagnóstico com console, use `python compilar.py --mode onedir --console`.
 
-A versão exibida no título da janela, no selo do cabeçalho e no manifesto do build vem de `VERSION`, em [`central_instalacao_visual.py`](central_instalacao_visual.py). O pacote gerado aceita `CentralInstalacao.exe --self-test` para validar perfis, motor 7-Zip e extração com senha.
+A versão exibida no título da janela, no selo do cabeçalho e no manifesto do build vem de `VERSION`, em [`central_instalacao_visual.py`](central_instalacao_visual.py). O pacote gerado aceita `CentralInstalacao.exe --self-test` para validar perfis, motor 7-Zip, extração com senha, extração de ícone real e o cofre AES-256-GCM + Argon2id (`vault_aes_argon2` e `icon_extraction`).
 
 ### Estrutura do projeto
 
 | Caminho | Responsabilidade |
 | --- | --- |
-| [`central_instalacao_visual.py`](central_instalacao_visual.py) | Janela principal, catálogo, fila, instalação, tradução, interface dupla e diálogos das novas ferramentas |
+| [`central_instalacao_visual.py`](central_instalacao_visual.py) | Janela principal, catálogo, fila, instalação, tradução, interface dupla, tutorial/trava, cofre e diálogos |
+| [`textos_131.py`](textos_131.py) | Textos PT-BR/EN novos da 1.3.1: tutorial Avançado, cofre de senhas, desbloqueio e avisos |
+| [`cripto_senhas.py`](cripto_senhas.py) | Cofre de senhas: Argon2id, AES-256-GCM, tokens `enc:v1:`, normalização/migração de catálogo e backups |
+| [`icones_aplicativos.py`](icones_aplicativos.py) | Extração de ícones reais de EXE/MSI via Windows API, prioridade de origem e cache PNG atômico |
 | [`textos_130.py`](textos_130.py) | Textos PT-BR/EN da versão 1.3.0: interface, configuração, perfis, pré-voo, histórico, backups, kits, catálogos e relatórios |
 | [`servicos_130.py`](servicos_130.py) | Serviços de pré-voo, simulação, backups, relatório (HTML/Markdown/JSON), hashes e consulta à release mais recente |
-| [`tutorial_central.py`](tutorial_central.py) | Conteúdo do tutorial completo e do tour guiado em Português (Brasil) e Inglês |
+| [`tutorial_central.py`](tutorial_central.py) | Conteúdo do tutorial completo (10 seções), do tutorial Avançado (15 seções) e do tour guiado em Português (Brasil) e Inglês |
 | [`interface_central.py`](interface_central.py) | Paletas fixas, contraste, fontes e componentes desenhados em Canvas |
 | [`perfis_instalacao.py`](perfis_instalacao.py) | Biblioteca e backend de reconhecimento de instaladores; o editor visual fica na janela principal |
 | [`runtime_recursos.py`](runtime_recursos.py) | Motor 7-Zip embutido, subprocessos, licenças e autoteste |
 | [`compilar.py`](compilar.py) | Build Windows com PyInstaller |
 | [`assets/`](assets) | Ícone da marca em ICO e PNG |
 | [`docs/`](docs) | Capturas reais da interface usadas nesta página |
-| [`tests/`](tests) | Testes de contrato, traduções, serviços, contraste e interface |
+| [`tests/`](tests) | Testes de contrato, traduções, cofre (AES/Argon2id), ícones, serviços, contraste e interface |
 | [`vendor/7zip/`](vendor/7zip) | Motor 7-Zip x64 e DLL |
 | [`third_party_licenses/`](third_party_licenses) | Textos de licença de terceiros |
 
 ## Segurança e limitações
 
-- As senhas dos arquivos compactados são salvas em **texto simples** no catálogo local. Não use senhas críticas. A simulação e a visualização não exibem a senha.
-- Os backups (automáticos e manuais) guardam uma cópia local do catálogo, inclusive eventuais senhas em texto simples; proteja a pasta do usuário. Ao relatar um problema, use **Sobre → Copiar diagnóstico**: o texto não inclui senhas nem caminhos pessoais.
+- As senhas dos arquivos compactados são protegidas por **AES-256-GCM + Argon2id** e gravadas como tokens `enc:v1:…` no catálogo e nos backups. A chave de 256 bits é derivada da senha mestra e existe apenas na memória durante a sessão; a senha mestra **não é armazenada** e **não pode ser recuperada**. Se você esquecê-la, as senhas salvas não poderão ser descriptografadas — guarde-a em local seguro (gerenciador de senhas ou cofre físico).
+- O cofre protege os dados **em repouso** contra leitura casual dos arquivos JSON. Ele não protege contra malware, keylogger, captura de tela ou outro processo rodando com sua conta enquanto o app está aberto/desbloqueado; durante a execução de um item, a senha descriptografada existe na memória do processo, como qualquer senha digitada. Feche a Central para descartar a chave em memória.
+- Para usar o catálogo/backups em outro computador ou perfil, copie também `cofre_senhas.json` e leve a senha mestra; sem esse arquivo os tokens não podem ser decifrados. Proteja a pasta `%LOCALAPPDATA%\CentralInstalacaoVisual` e seus backups: os backups novos estão cifrados, mas ainda contêm caminhos e configurações. O arquivo `cofre_senhas.json` guarda apenas sal, parâmetros e verificador — nunca a senha mestra nem a chave.
+- Ao relatar um problema, use **Sobre → Copiar diagnóstico**: o texto não inclui senhas nem caminhos pessoais. Logs, simulação, visualizador, relatórios e kits também não exibem senhas.
 - Relatórios de execução e logs podem conter caminhos locais dos arquivos e registros das ações; compartilhe apenas com quem deve vê-los. Os relatórios calculam SHA-256 apenas dos arquivos de origem que ainda existem.
 - O app executa os instaladores escolhidos por você. Ele **não é um antivírus** e não verifica a segurança dos arquivos. Use apenas arquivos de origem confiável.
 - Um perfil reconhecido não garante que uma versão futura do instalador aceite os mesmos argumentos. Confira o log e o resultado de cada execução; o gerenciador de perfis permite ajustar ou criar perfis personalizados.

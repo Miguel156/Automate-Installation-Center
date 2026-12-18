@@ -99,7 +99,7 @@ def collect_licenses():
     folder=HERE/'third_party_licenses';folder.mkdir(exist_ok=True)
     python_license=next((p for p in (Path(sys.base_prefix)/'LICENSE.txt',Path(sys.base_prefix)/'LICENSE') if p.is_file()),None)
     if python_license:copy_if_different(python_license,folder/'Python/LICENSE.txt')
-    for package in ('Pillow','PyInstaller'):
+    for package in ('Pillow','PyInstaller','cryptography','argon2-cffi','cffi','pycparser'):
         dist=importlib.metadata.distribution(package)
         for f in dist.files or []:
             if f.name.upper().startswith(('LICENSE','COPYING')):
@@ -130,11 +130,11 @@ def main():
     args=parser.parse_args()
     if sys.platform!='win32':raise RuntimeError('Gere este executável em Windows x64.')
     if struct.calcsize('P')!=8 or platform.machine().upper() not in ('AMD64','X86_64'):raise RuntimeError('Use Python x64 em Windows x64.')
-    for file in ('central_instalacao_visual.py','interface_central.py','perfis_instalacao.py','runtime_recursos.py'):ast.parse((HERE/file).read_text(encoding='utf-8'))
-    for module in ('Pillow','PyInstaller'):importlib.metadata.version(module)
+    for file in ('central_instalacao_visual.py','interface_central.py','perfis_instalacao.py','runtime_recursos.py','cripto_senhas.py','icones_aplicativos.py','servicos_130.py','textos_130.py','textos_131.py','tutorial_central.py'):ast.parse((HERE/file).read_text(encoding='utf-8'))
+    for module in ('Pillow','PyInstaller','cryptography','argon2-cffi'):importlib.metadata.version(module)
     app_version_value=app_version()
     count=prepare_profiles(args.profiles);engine_version,hashes=prepare_engine(args.sevenzip);collect_licenses();write_manifest(app_version_value)
-    info={'application':app_version_value,'python':platform.python_version(),'pyinstaller':importlib.metadata.version('PyInstaller'),'pillow':importlib.metadata.version('Pillow'),'profiles':count,'engine':engine_version,'7zip_sha256':hashes,'dpi_awareness_of_build_python':INITIAL_DPI,'mode':args.mode}
+    info={'application':app_version_value,'python':platform.python_version(),'pyinstaller':importlib.metadata.version('PyInstaller'),'pillow':importlib.metadata.version('Pillow'),'cryptography':importlib.metadata.version('cryptography'),'argon2_cffi':importlib.metadata.version('argon2-cffi'),'profiles':count,'engine':engine_version,'7zip_sha256':hashes,'dpi_awareness_of_build_python':INITIAL_DPI,'mode':args.mode}
     (HERE/'build_manifest.json').write_text(json.dumps(info,ensure_ascii=False,indent=2),encoding='utf-8')
     notice='''AVISOS DE TERCEIROS — CENTRAL DE INSTALAÇÃO
 
@@ -148,6 +148,8 @@ A Central chama o motor como processo separado; não modifica os binários.
 
 Python, Pillow e o bootloader PyInstaller são componentes independentes. Os textos
 coletados das respectivas instalações acompanham third_party_licenses.
+A proteção de senhas usa cryptography (AES-256-GCM) e argon2-cffi (Argon2id),
+com cffi/pycparser; seus avisos de licença também acompanham third_party_licenses.
 A licença do código da Central é separada e ainda deve ser definida pelo autor.
 Instaladores de outros aplicativos e dados pessoais não fazem parte desta distribuição.
 
@@ -159,7 +161,7 @@ root=Path({root!r})
 a=Analysis([str(root/'central_instalacao_visual.py')],pathex=[str(root)],
  binaries=[(str(root/'vendor/7zip/7z.exe'),'vendor/7zip'),(str(root/'vendor/7zip/7z.dll'),'vendor/7zip')],
  datas=[(str(root/'perfis_instalacao.json'),'.'),(str(root/'THIRD_PARTY_NOTICES.txt'),'.'),(str(root/'third_party_licenses'),'third_party_licenses'),(str(root/'build_manifest.json'),'.'),(str(root/'assets'),'assets')],
- hiddenimports=['interface_central','perfis_instalacao','runtime_recursos','PIL.ImageTk','PIL.PngImagePlugin','PIL.JpegImagePlugin'],hookspath=[],runtime_hooks=[],excludes=[])
+ hiddenimports=['interface_central','perfis_instalacao','runtime_recursos','cripto_senhas','icones_aplicativos','servicos_130','textos_130','textos_131','tutorial_central','PIL.ImageTk','PIL.PngImagePlugin','PIL.JpegImagePlugin','cryptography.hazmat.primitives.ciphers.aead','argon2.low_level'],hookspath=[],runtime_hooks=[],excludes=[])
 pyz=PYZ(a.pure)
 '''
     if args.mode=='onefile':tail=f"exe=EXE(pyz,a.scripts,a.binaries,a.datas,[],name='CentralInstalacao',debug=False,bootloader_ignore_signals=False,strip=False,upx=False,console={args.console!r},manifest=str(root/'central.manifest'),uac_admin=False)\n"

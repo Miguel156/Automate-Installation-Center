@@ -6,26 +6,31 @@
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-0B6B66?style=flat-square&logo=python&logoColor=white)](#development)
 [![Tests](https://github.com/Miguel156/Automate-Installation-Center/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/Miguel156/Automate-Installation-Center/actions/workflows/tests.yml)
 
-**Install, extract and organize your programs on Windows in one place — now with Basic and Advanced interfaces, search and filters, tiered configuration, editable profiles, history, simulation, labeled backups, kits and reports.**
+**Install, extract and organize your programs on Windows in one place — now with Basic and Advanced interfaces, a dedicated Advanced interface tutorial, automatic application icons, an AES-256-GCM + Argon2id password vault, search and filters, editable profiles, history, simulation, labeled backups, kits and reports.**
 
 [Português (Brasil)](README.md) | **English**
 
-![Installation Center in dark theme with English interface](docs/preview-en.png)
+![Installation Center in light theme with English interface](docs/preview-en.png)
 
 | Light | Dark |
 | :---: | :---: |
-| ![Installation Center light theme, Advanced interface](docs/preview-light.png) | ![Installation Center dark theme, Advanced interface](docs/preview-dark.png) |
+| ![Installation Center light theme, Advanced interface with automatic icons](docs/preview-light.png) | ![Installation Center dark theme, Advanced interface](docs/preview-dark.png) |
+
+The dedicated tutorial explains the Advanced interface in detail, and its window stays fixed and locked above the app while reading:
+
+![Advanced interface tutorial in Portuguese](docs/preview-tutorial-advanced.png)
 
 ## At a glance
 
 | | |
 | --- | --- |
-| **Version** | 1.3.0 |
+| **Version** | 1.3.1 |
 | **Platform** | Windows 10 and 11 (x64) |
 | **Interface** | Python + Tkinter |
 | **Modes** | Basic (essentials) and Advanced (full), with a header selector |
 | **Themes** | Light and Dark, with fixed palettes |
 | **Languages** | Portuguese (Brazil) and English |
+| **Password vault** | AES-256-GCM + Argon2id (master password chosen by you) |
 | **Distribution** | `CentralInstalacao.exe` (single file) |
 | **License** | MIT |
 
@@ -37,6 +42,9 @@
 - **Archive extraction** — `.zip`, `.7z`, `.rar`, `.tar`, `.gz`, `.bz2` and `.xz`, including password-protected files, using the built-in 7-Zip engine.
 - **Installer profiles** — recognizes known files (7-Zip, WinRAR, VLC, Chrome and more) and suggests the right arguments. The profile manager can create, edit, duplicate, import, export and restore profiles without editing JSON by hand.
 - **Two interfaces** — Basic shows only the essentials; Advanced reveals filters, sorting, compact list, catalog path, visible log and the Tools menu. Your choice is saved.
+- **Dedicated Advanced interface tutorial** — a detailed guide in 15 sections, in Portuguese and English, covering the action bar and Tools menu, search/filters/sorting, cards and compact list, Basic vs Advanced configuration, profiles, batch registration, preflight, history, simulation, logs, backups, kits, multiple catalogs, updates, shortcuts and the password vault. Open it from **More options → Help → Advanced interface tutorial…** or the Help dialog button (`F1`). Its window cannot be resized or moved, stays on top and blocks the main window until closed.
+- **Automatic application icons** — Advanced cards extract the real icon of `.exe`/`.msi` installers, an already extracted portable executable or the inner executable using the Windows API and cache it in `icones/auto-*.png`. A custom icon you choose takes priority; when no icon can be extracted, the EXE/MSI/ZIP badge remains as fallback. Nothing runs to read the icon.
+- **Encrypted password vault** — archive passwords are protected by **AES-256-GCM** with an **Argon2id**-derived key (64 MiB, 3 iterations, 4 lanes) from a master password of at least 8 characters that you define. The master password is never stored and cannot be recovered; the key exists in memory only for the session. Catalog, backups and older plain-text files are migrated to `enc:v1:…` tokens.
 - **Catalog search, filters and sorting** — live search by name, description, source, profile, status or type; filters All, Ready, Errors, Selected, EXE/MSI and Archives; sort by Default, Name, Status or Type; Cards or Compact list view.
 - **Basic and Advanced configuration levels** — name, source, action, destination and arguments are always at hand; password, portable executable, shortcuts, icon and inner folder sit behind “Show advanced options” in Basic and are already open in Advanced.
 - **Add folder and batch registration** — scans a folder with several installers and archives, shows a batch summary with suggested profiles and lets you apply suggested arguments, review one by one or configure later.
@@ -51,13 +59,70 @@
 - **Multiple catalogs** — “Open catalog…” and “Save catalog as…” separate Work, Personal or any other set; the active catalog is remembered.
 - **Update checking** — queries the latest GitHub release, compares it with the current version and shows release notes with a button to open the download page in your browser. It never downloads or installs automatically and reports offline failures gracefully.
 - **Keyboard and accessibility** — visible focus, tooltips on main controls, `Ctrl+F` to search, arrow keys to move through cards, `Space` to select/unselect and `Enter` to configure the active card, in addition to the earlier shortcuts.
-- **Complete tutorial and guided tour** — on first launch a welcome box presents every feature and asks whether you want the 7-step guided tour that highlights controls. Reopen the tutorial from More options → Help → Installation Center tutorial; it works in Portuguese and English.
+- **Complete tutorial, Advanced tutorial and guided tour** — on first launch a welcome box presents every feature and asks whether you want the 7-step guided tour that highlights controls. The complete tutorial (10 sections, including 1.3.1 news), the dedicated Advanced interface tutorial (15 sections) and the tour work in Portuguese and English.
 - **Context-aware More options** — Catalog, Selected item (with the program name), Tools (Advanced interface) and Help groups; incompatible actions are disabled with no selection or while the queue runs, and Remove is highlighted as a danger action.
 - **Card context menu** — right-click to configure, open item folder, show source file location, copy source path, create shortcuts, move up/down and remove.
 - **Shortcuts, Help and About** — `F1` shows shortcuts; About includes version, license, repository, issues, update checking, third-party licenses and a copyable diagnostic without passwords or personal paths.
 - **Undo removal and status feedback** — `Ctrl+Z` or Undo restores the last removed item to its original position; each action reports its result in the status bar and may offer quick actions such as Open folder or Retry failures.
 - **Two fixed themes and bilingual UI** — Light and Dark with the same visual identity, in Portuguese and English.
 - **No surprises when adding** — nothing runs just by registering a file. Running the queue always goes through preflight and your confirmation.
+
+## What's new in version 1.3.1
+
+### Dedicated Advanced interface tutorial, with a fixed and locked window
+
+The Advanced interface has its own detailed tutorial, independent from the complete tutorial. It has **15 sections in each language** and explains, with usage examples:
+
+- the action bar and **Tools** menu, including when each command becomes available;
+- live search, combined filters (All, Ready, Errors, Selected, EXE/MSI, Archives), sorting and the result counter;
+- full cards, **Compact list**, the profile badge and automatic/custom icons;
+- the **Basic and Advanced options** of configuration: what appears in both interfaces, what sits behind “Show advanced options” and how inner folder, portable executable and shortcuts behave;
+- installer profiles and the **Profile manager**, folder batch registration, preflight, queue, safe stop, history, **Retry failures** and HTML/Markdown/JSON reports;
+- simulation and the **Log viewer**, automatic/manual backups, kits, multiple catalogs and update checking;
+- the **password vault** and its impact on catalog, backups and daily use;
+- keyboard shortcuts, accessibility, appearance, diagnostics and security best practices.
+
+Open the tutorial from **More options → Help → Advanced interface tutorial…** or the **Advanced interface tutorial** button in the Help dialog (`F1`). It works in Portuguese and English, following the active language.
+
+While the tutorial window is open, it is **fixed and locked**: it cannot be resized, stays on top (`-topmost`), keeps focus and geometry reapplied every 220 ms (with `SetWindowPos` on Windows to resist dragging), captures input (`grab_set`) and leaves the main window **disabled** (`-disabled`). This prevents the user from overlaying, moving or interacting with Installation Center while reading. The lock is removed when closing with `Esc`, the “X” or the **Close** button — and if the tutorial is closed with **Start guided tour**, the tour takes over the lock and topmost highlights. Automatic first-run tutorial behavior continues as before: it appears on first launch and afterwards only when requested. The guided tour also blocks the main window while active.
+
+| Advanced interface tutorial (PT) | Advanced interface tutorial (EN) |
+| :---: | :---: |
+| ![Dedicated Advanced interface tutorial in Portuguese](docs/preview-tutorial-advanced.png) | ![Dedicated Advanced interface tutorial in English](docs/preview-tutorial-advanced-en.png) |
+
+The complete tutorial was also updated with the section **“What's new in version 1.3.1: Advanced tutorial, icons and vault”**: it now has 10 sections per language, and the English images are in [preview-tutorial-en.png](docs/preview-tutorial-en.png) and [preview-tour-en.png](docs/preview-tour-en.png).
+
+### Automatic application icons
+
+Advanced interface cards now show the **real application icon** when it can be obtained. Extraction runs locally through the Windows API (`SHGetFileInfoW` and, as a fallback, `ExtractIconExW`), converting the `HICON` to a PNG RGBA image up to 64×64 with Pillow; if the color bitmap has an empty alpha channel, the icon mask is used for transparency. The original file is never modified and **nothing is executed** to read the icon.
+
+Priority order:
+
+1. **custom icon** chosen in the editor (PNG/JPG in `icon`), which always wins;
+2. extracted portable executable (`dest/portable`), when it is an extraction action and the `.exe` already exists on disk;
+3. inner installer (`dest/inner`) for “Extract and install” items, when it is an available `.exe`/`.msi`;
+4. the source file itself, if it is an existing `.exe` or `.msi`;
+5. if the item is an archive not yet extracted or the file has no extractable icon, the card keeps the **EXE/MSI/ZIP badge** as fallback.
+
+Extracted PNGs are stored in `%LOCALAPPDATA%\CentralInstalacaoVisual\icones\auto-<hash>.png`, named from the resolved path, file size and modification time — the cache is reused and refreshed automatically when the installer changes. The custom icon can be removed with **Clear** in the editor so the automatic icon appears again. The icon is also checked by the executable self-test (`icon_extraction`).
+
+### Password vault: AES-256-GCM + Argon2id
+
+Archive passwords are no longer stored in plain text. The chosen protection is **AES-256-GCM + Argon2id**, with a master password chosen by you:
+
+- On saving the first password (or upgrading an older catalog/backup with plain-text passwords), Installation Center asks you to **create a master password** of at least 8 characters with confirmation. Use a long, unique passphrase. The master password is never stored and cannot be recovered.
+- The 256-bit key is derived with **Argon2id** — 64 MiB of memory, 3 iterations, 4 lanes, a random 16-byte salt and 32-byte output (`time_cost=3`, `memory_cost=65536`, `parallelism=4`). Each password is encrypted with **AES-256-GCM**, a random 96-bit nonce and its own associated data; the result is stored as an `enc:v1:…` token in the `password` field.
+- The `cofre_senhas.json` file stores only version, algorithm, parameters, salt and a master-password verifier (also sealed with AES-GCM). It **does not** contain the master password or key. The derived key exists only in memory during the session and is discarded when Installation Center closes.
+- When opening Installation Center with encrypted passwords, unlock is requested once; when running or editing an item with a password, the vault requests unlock if still locked. While locked, saving preserves existing tokens and **never writes plain-text passwords**; operations that require a password are canceled or ask for the master password.
+- When creating the vault, the active catalog and older local JSON/`.bak` files (catalog, automatic backups, labeled manual backups and `.bak` copies) that still had plain-text passwords are automatically migrated to encrypted tokens. New backups, manual and automatic, are encrypted from the start; the default catalog and catalogs opened with **Save catalog as** as well.
+- Logs, simulation, reports, kits and **About → Copy diagnostics** never show passwords. The decrypted password exists in process memory while the item runs, like any typed password; the vault protects data at rest, not a machine compromised by malware while the session is unlocked.
+- **Keep the master password safe.** If you forget it, saved passwords cannot be read — there is no secret question, recovery key, backdoor or developer support. To move data to another computer, also copy `cofre_senhas.json` and bring the master password; the file alone decrypts nothing.
+
+The vault is compatible with the `cryptography` (AES-GCM) and `argon2-cffi` (Argon2id) libraries, bundled into the executable. The build self-test (`--self-test`) creates a temporary vault, unlocks it, encrypts and decrypts a password and confirms that it never appears as plain text in the file or token.
+
+| Vault creation (PT) | Vault creation (EN) |
+| :---: | :---: |
+| ![Password vault creation dialog in Portuguese](docs/preview-vault.png) | ![Password vault creation dialog in English](docs/preview-vault-en.png) |
 
 ## What's new in version 1.3.0
 
@@ -137,14 +202,15 @@ New shortcuts: `Ctrl+F` searches; `←`, `→`, `↑` and `↓` move through vis
 
 ### Updated tutorial and tour
 
-The complete tutorial gained the section **“What's new in version 1.3.0: Basic and Advanced interface”**, with 9 sections in each language; the guided tour still has 7 steps, now also highlighting the new controls and explaining the Advanced interface and its tools. Content is loaded from [`tutorial_central.py`](tutorial_central.py) and follows the active language.
+In version 1.3.0, the complete tutorial gained the section **“What's new in version 1.3.0: Basic and Advanced interface”** and had 9 sections in each language; in 1.3.1 it received the 1.3.1 news section and now totals 10 sections. The guided tour still has 7 steps, highlighting the new controls and explaining the Advanced interface and its tools, and it now blocks the main window while active. Content is loaded from [`tutorial_central.py`](tutorial_central.py) and follows the active language.
 
 | Installation Center tutorial | Guided tour |
 | :---: | :---: |
-| ![Complete 1.3.0 tutorial](docs/preview-tutorial-en.png) | ![Guided tour highlighting More options](docs/preview-tour-en.png) |
+| ![Complete 1.3.1 tutorial](docs/preview-tutorial-en.png) | ![Guided tour highlighting More options](docs/preview-tour-en.png) |
 
 ### Earlier updates
 
+- **1.3.0** — Basic/Advanced interface, search, filters, sorting, compact list, tiered configuration, profile manager, batch registration, preflight, history, retry failures, simulation, log viewer, backups, kits, multiple catalogs, reports and update checking.
 - **1.2.0** — complete tutorial on first launch, 7-step guided tour and tutorial always available in More options → Help; Portuguese images: [tutorial](docs/preview-tutorial.png) and [tour](docs/preview-tour.png).
 - **1.1.0** — context-aware More options, card context menu, keyboard shortcuts, rotating automatic backups, restore, undo removal, redesigned Help and About.
 - **1.0.0** — first public release with catalog, profiles, queue, extraction, shortcuts and visual identity.
@@ -162,24 +228,25 @@ Text pairs are checked for **WCAG AA** contrast (minimum 4.5:1) in [`tests/test_
 
 ## Usage
 
-1. Download `CentralInstalacao.exe` from the [Releases](https://github.com/Miguel156/Automate-Installation-Center/releases/latest) page or the `CentralInstalacao-1.3.0-onefile.zip` bundle.
-2. Run `CentralInstalacao.exe`. Python, Pillow and 7-Zip are not required on the machine. On first launch it shows the complete tutorial and asks whether you want the guided tour.
+1. Download `CentralInstalacao.exe` from the [Releases](https://github.com/Miguel156/Automate-Installation-Center/releases/latest) page or the `CentralInstalacao-1.3.1-onefile.zip` bundle.
+2. Run `CentralInstalacao.exe`. Python, Pillow, 7-Zip, `cryptography` and `argon2-cffi` are not required on the machine. On first launch it shows the complete tutorial and asks whether you want the guided tour; the **Advanced interface tutorial** is under **More options → Help**.
 3. Choose the **Basic** or **Advanced** interface in the header. You can switch whenever you want; Advanced reveals search filters, sorting, compact list, the log panel and the Tools menu.
-4. Click **＋ Add** and pick installers (`.exe`, `.msi`) or archives — or use **More options → Catalog → Add folder with installers…** to register a whole folder.
-5. Adjust each item: name, description, action, destination, arguments, suggested profile and advanced options (password, portable executable, shortcuts, icon and inner folder).
+4. Click **＋ Add** and pick installers (`.exe`, `.msi`) or archives — or use **More options → Catalog → Add folder with installers…** to register a whole folder. In the Advanced interface, cards show the real application icon when available.
+5. Adjust each item: name, description, action, destination, arguments, suggested profile and advanced options (password, portable executable, shortcuts, custom icon and inner folder). When saving the first archive password, create the vault **master password** (at least 8 characters, no recovery); in later sessions the vault asks to unlock.
 6. Select the programs you want (or apply a kit) and click **Install Selected**. Review the preflight summary, including any warnings, and confirm.
 7. Follow the queue, progress, log and history. Use **Simulate queue** beforehand to review commands, or **Stop after current item** to interrupt safely.
 8. On failures, open **History** and use **Retry failures** or **Export report…**. If needed, open **Tools → Profile manager** to adjust argument suggestions.
+9. To master every feature, open **More options → Help → Advanced interface tutorial…** (or the button in the `F1` dialog). The tutorial window stays fixed and locked above the app until closed.
 
 > Tip: `Ctrl+F` searches, arrow keys navigate, `Space` selects/unselects and `Enter` configures the active card. Right-click a card for the item menu; use **More options** for catalog actions and press `F1` for shortcuts. The status bar confirms every action and may offer **Open folder**, **Undo** or **Retry failures**.
 
-Your data lives in `%LOCALAPPDATA%\CentralInstalacaoVisual`: `catalogo.json` (and other chosen catalogs), `catalogo_ativo.json`, `interface.json`, `tema.json`, `idioma.json`, `tutorial.json`, `historico.json`, `kits.json`, `preferencias.json`, `perfis_instalacao_personalizados.json`, plus `logs`, `backups` and `icones`. The app does not upload this data; the only external request is update checking when you ask for it.
+Your data lives in `%LOCALAPPDATA%\CentralInstalacaoVisual`: `catalogo.json` (and other chosen catalogs), `catalogo_ativo.json`, `interface.json`, `tema.json`, `idioma.json`, `tutorial.json`, `historico.json`, `kits.json`, `preferencias.json`, `perfis_instalacao_personalizados.json` and `cofre_senhas.json` (salt, parameters and verifier only — never the master password), plus `logs`, `backups` and `icones` (automatic icon cache `auto-*.png`). Archive passwords in the catalog and backups are `enc:v1:…` tokens; those files contain no plain-text passwords. The app does not upload this data; the only external request is update checking when you ask for it.
 
 ## Requirements
 
-- **To use the executable:** Windows 10 or 11 x64. Python, Pillow and 7-Zip are included. Some installers may require administrator permission (UAC), internet access or a restart.
-- **To run from source:** Python 3.10 or newer with Tkinter and Pillow 10 or newer (`pip install -r requirements.txt`). The project's x64 7-Zip engine is in `vendor/7zip`.
-- **To build the executable:** x64 Python, `requirements-build.txt` packages (Pillow and PyInstaller) and an official 7-Zip x64 installation — detected under `Program Files` or supplied with `--sevenzip`.
+- **To use the executable:** Windows 10 or 11 x64. Python, Pillow, 7-Zip, `cryptography` (AES-256-GCM) and `argon2-cffi` (Argon2id) are included. Some installers may require administrator permission (UAC), internet access or a restart.
+- **To run from source:** Python 3.10 or newer with Tkinter, Pillow 10 or newer, `cryptography` 44 or newer and `argon2-cffi` 23 or newer (`pip install -r requirements.txt`). The project's x64 7-Zip engine is in `vendor/7zip`.
+- **To build the executable:** x64 Python, `requirements-build.txt` packages (Pillow, PyInstaller, `cryptography`, `argon2-cffi` and their dependencies) and an official 7-Zip x64 installation — detected under `Program Files` or supplied with `--sevenzip`.
 
 ## Development
 
@@ -205,32 +272,37 @@ pip install -r requirements-build.txt
 python compilar.py --mode onefile
 ```
 
-The executable is written to `dist\onefile\CentralInstalacao.exe` and the bundle `CentralInstalacao-1.3.0-onefile.zip` is created at the project root. The build also produces `dist\onefile\Licencas`, `THIRD_PARTY_NOTICES.txt` and `build_manifest.json`. For a diagnostic console build, run `python compilar.py --mode onedir --console`.
+The executable is written to `dist\onefile\CentralInstalacao.exe` and the bundle `CentralInstalacao-1.3.1-onefile.zip` is created at the project root. The build also produces `dist\onefile\Licencas`, `THIRD_PARTY_NOTICES.txt` and `build_manifest.json` (which includes the `cryptography` and `argon2-cffi` versions). For a diagnostic console build, run `python compilar.py --mode onedir --console`.
 
-The version shown in the window title, header badge and build manifest comes from `VERSION` in [`central_instalacao_visual.py`](central_instalacao_visual.py). The generated package accepts `CentralInstalacao.exe --self-test` to validate profiles, the 7-Zip engine and password-protected extraction.
+The version shown in the window title, header badge and build manifest comes from `VERSION` in [`central_instalacao_visual.py`](central_instalacao_visual.py). The generated package accepts `CentralInstalacao.exe --self-test` to validate profiles, the 7-Zip engine, password-protected extraction, real icon extraction and the AES-256-GCM + Argon2id vault (`vault_aes_argon2` and `icon_extraction`).
 
 ### Project layout
 
 | Path | Responsibility |
 | --- | --- |
-| [`central_instalacao_visual.py`](central_instalacao_visual.py) | Main window, catalog, queue, installation, translation, dual interface and dialogs for the new tools |
+| [`central_instalacao_visual.py`](central_instalacao_visual.py) | Main window, catalog, queue, installation, translation, dual interface, tutorial/lock, vault and dialogs |
+| [`textos_131.py`](textos_131.py) | New 1.3.1 PT-BR/EN texts: Advanced tutorial, password vault, unlock and warnings |
+| [`cripto_senhas.py`](cripto_senhas.py) | Password vault: Argon2id, AES-256-GCM, `enc:v1:` tokens, catalog/backup normalization and migration |
+| [`icones_aplicativos.py`](icones_aplicativos.py) | Real EXE/MSI icon extraction via Windows API, source priority and atomic PNG cache |
 | [`textos_130.py`](textos_130.py) | PT-BR/EN texts for 1.3.0: interface, configuration, profiles, preflight, history, backups, kits, catalogs and reports |
 | [`servicos_130.py`](servicos_130.py) | Preflight, simulation, backups, report (HTML/Markdown/JSON), hashes and latest-release query services |
-| [`tutorial_central.py`](tutorial_central.py) | Complete tutorial and guided tour content in Portuguese (Brazil) and English |
+| [`tutorial_central.py`](tutorial_central.py) | Complete tutorial (10 sections), Advanced tutorial (15 sections) and guided tour content in Portuguese (Brazil) and English |
 | [`interface_central.py`](interface_central.py) | Fixed palettes, contrast, fonts and Canvas-drawn components |
 | [`perfis_instalacao.py`](perfis_instalacao.py) | Installer recognition library/backend; the visual editor lives in the main window |
 | [`runtime_recursos.py`](runtime_recursos.py) | Embedded 7-Zip engine, subprocesses, licenses and self-test |
 | [`compilar.py`](compilar.py) | Windows build with PyInstaller |
 | [`assets/`](assets) | Brand icon in ICO and PNG |
 | [`docs/`](docs) | Real UI screenshots used on this page |
-| [`tests/`](tests) | Contract, translation, services, contrast and interface tests |
+| [`tests/`](tests) | Contract, translation, vault (AES/Argon2id), icon, services, contrast and interface tests |
 | [`vendor/7zip/`](vendor/7zip) | x64 7-Zip engine and DLL |
 | [`third_party_licenses/`](third_party_licenses) | Third-party license texts |
 
 ## Security and limitations
 
-- Archive passwords are stored in **plain text** in the local catalog. Do not use critical passwords. Simulation and the log viewer do not display the password.
-- Backups (automatic and manual) store a local copy of the catalog, including any plain-text passwords; protect the user folder. When reporting a problem, use **About → Copy diagnostics**: the text excludes passwords and personal paths.
+- Archive passwords are protected by **AES-256-GCM + Argon2id** and stored as `enc:v1:…` tokens in the catalog and backups. The 256-bit key is derived from the master password and exists only in memory during the session; the master password is **not stored** and **cannot be recovered**. If you forget it, saved passwords cannot be decrypted — keep it somewhere safe (password manager or physical vault).
+- The vault protects data **at rest** against casual reading of JSON files. It does not protect against malware, keyloggers, screen capture or another process running under your account while the app is open/unlocked; while an item runs, the decrypted password exists in process memory, like any typed password. Close Installation Center to discard the in-memory key.
+- To use the catalog/backups on another computer or profile, also copy `cofre_senhas.json` and bring the master password; without that file tokens cannot be decrypted. Protect the `%LOCALAPPDATA%\CentralInstalacaoVisual` folder and its backups: new backups are encrypted but still contain paths and settings. The `cofre_senhas.json` file stores only salt, parameters and verifier — never the master password or key.
+- When reporting a problem, use **About → Copy diagnostics**: the text excludes passwords and personal paths. Logs, simulation, log viewer, reports and kits also never show passwords.
 - Execution reports and logs may contain local file paths and action records; share them only with the right people. Reports compute SHA-256 only for source files that still exist.
 - The app runs the installers you choose. It is **not an antivirus** and does not verify file safety. Only use files from trusted sources.
 - A recognized profile does not guarantee that a future installer version accepts the same arguments. Check the log and result of each run; the profile manager lets you adjust or create custom profiles.
