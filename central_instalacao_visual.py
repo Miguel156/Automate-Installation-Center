@@ -16,7 +16,7 @@ try:
 except ImportError:
     Image = ImageTk = ImageOps = None
 
-VERSION = '1.3.2'
+VERSION = '1.3.3'
 OLD_ROOT=Path(os.environ.get('LOCALAPPDATA',str(Path.home())))/'CentralInstalacao'
 ROOT=OLD_ROOT.with_name('CentralInstalacaoVisual')
 ROOT.mkdir(parents=True,exist_ok=True)
@@ -763,6 +763,7 @@ class App(tk.Tk):
         self._tour_track_job=None
         self._tour_geometry=None
         self._tour_lock_after=None
+        self._tour_highlight_signature=None
         self._tutorial_welcome_checked=False
         self._log_lines=[]
         self._last_removed=None
@@ -989,6 +990,7 @@ class App(tk.Tk):
                 except tk.TclError:pass
             setattr(self,attr,None)
         self._tour_geometry=None
+        self._tour_highlight_signature=None
         self._release_main_lock()
         for w in self.winfo_children():
             w.destroy()
@@ -1555,10 +1557,11 @@ class App(tk.Tk):
         return prepared
 
     # ---------- janela de tutorial fixa e travada ----------
-    def _lock_main_window(self):
+    def _lock_main_window(self,topmost=True):
         if getattr(self,'_tutorial_lock_active',False):return
         self._main_lock_attributes={}
-        for attr,value in (('-topmost',True),('-disabled',True)):
+        attrs=(('-topmost',True),('-disabled',True)) if topmost else (('-disabled',True),)
+        for attr,value in attrs:
             try:
                 old=self.attributes(attr)
                 self._main_lock_attributes[attr]=old
@@ -2580,7 +2583,7 @@ class App(tk.Tk):
         if getattr(self,'_tour_window',None) is not None and self._tour_window.winfo_exists():return
         steps=tour_steps()
         if not steps:return
-        self._lock_main_window()
+        self._lock_main_window(topmost=False)
         self._tour_geometry=None
         self._tour_lock_after=None
         self._tour_steps_list=steps;self._tour_index=0
@@ -2617,10 +2620,11 @@ class App(tk.Tk):
         self.after(260,self._reapply_tour_card)
 
     def _make_tour_highlight(self):
-        h=tk.Toplevel(self);h.withdraw();h.overrideredirect(True);h.configure(bg=THEME['accent']);h.attributes('-topmost',True)
+        h=tk.Toplevel(self);h.withdraw();h.overrideredirect(True);h.configure(bg=THEME['tour_highlight']);h.attributes('-topmost',True)
         return h
 
     def _clear_tour_highlights(self):
+        self._tour_highlight_signature=None
         for h in list(getattr(self,'_tour_highlights',[]) or []):
             try:
                 if h.winfo_exists():h.destroy()
@@ -2631,16 +2635,26 @@ class App(tk.Tk):
         highlights=getattr(self,'_tour_highlights',[]) or []
         if not highlights:return
         if target is None or not target.winfo_exists():
-            for h in highlights:h.withdraw()
+            if getattr(self,'_tour_highlight_signature',None) is not None:
+                for h in highlights:
+                    try:h.withdraw()
+                    except tk.TclError:pass
+                self._tour_highlight_signature=None
             return
         try:
             x=target.winfo_rootx()-5;y=target.winfo_rooty()-5;w=target.winfo_width()+10;hgt=target.winfo_height()+10
         except tk.TclError:return
-        t=3
+        signature=(int(x),int(y),int(w),int(hgt))
+        if signature==getattr(self,'_tour_highlight_signature',None):
+            return
+        t=4
         specs=[(x,y,w,t),(x,y+hgt-t,w,t),(x,y,t,hgt),(x+w-t,y,t,hgt)]
-        for h,(gx,gy,gw,gh) in zip(highlights,specs):
-            h.geometry(f'{max(1,gw)}x{max(1,gh)}+{int(gx)}+{int(gy)}')
-            h.deiconify();h.lift()
+        try:
+            for h,(gx,gy,gw,gh) in zip(highlights,specs):
+                h.geometry(f'{max(1,gw)}x{max(1,gh)}+{int(gx)}+{int(gy)}')
+                h.deiconify();h.lift()
+        except tk.TclError:return
+        self._tour_highlight_signature=signature
 
     def _place_tour_card(self,target):
         w=getattr(self,'_tour_window',None)

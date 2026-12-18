@@ -32,13 +32,13 @@ class AppContractTest(unittest.TestCase):
         }
 
     def test_version_is_correct(self):
-        self.assertEqual(constant_assignment(self.source, "VERSION"), "1.3.2")
+        self.assertEqual(constant_assignment(self.source, "VERSION"), "1.3.3")
         self.assertNotIn("0.9.0", self.source)
 
     def test_build_uses_the_same_version(self):
         import compilar
 
-        self.assertEqual(compilar.app_version(), "1.3.2")
+        self.assertEqual(compilar.app_version(), "1.3.3")
 
     def test_version_110_features_are_present(self):
         self.assertEqual(constant_assignment(self.source, "MAX_AUTO_BACKUPS"), 20)
@@ -280,7 +280,7 @@ class AppContractTest(unittest.TestCase):
             "Política de Segurança / Security Policy",
             "security/advisories/new",
             "Report a vulnerability",
-            "1.3.2",
+            "1.3.3",
             "AES-256-GCM",
             "Argon2id",
             "cofre_senhas.json",
@@ -297,7 +297,6 @@ class AppContractTest(unittest.TestCase):
         import tutorial_central
 
         for snippet in (
-            "VERSION = '1.3.2'",
             "def _geometry_bounds",
             "def _force_locked_window_position",
             "def _lock_tour_card(self,focus=False):",
@@ -331,6 +330,41 @@ class AppContractTest(unittest.TestCase):
             content = (ROOT / readme).read_text(encoding="utf-8")
             self.assertIn("1.3.2", content)
             self.assertIn("SECURITY.md", content)
+
+    def test_version_133_highlights_are_red_and_stable(self):
+        import interface_central as ui
+        import tutorial_central
+
+        self.assertEqual(ui.PALETTES["light"]["tour_highlight"], "#D32F2F")
+        self.assertEqual(ui.PALETTES["dark"]["tour_highlight"], "#FF5252")
+        self.assertEqual(set(ui.PALETTES["light"]), set(ui.PALETTES["dark"]))
+        for snippet in (
+            "VERSION = '1.3.3'",
+            "self._tour_highlight_signature=None",
+            "h.configure(bg=THEME['tour_highlight'])",
+            "def _position_tour_highlight",
+            "signature=(int(x),int(y),int(w),int(hgt))",
+            "if signature==getattr(self,'_tour_highlight_signature',None):",
+            "specs=[(x,y,w,t),(x,y+hgt-t,w,t),(x,y,t,hgt),(x+w-t,y,t,hgt)]",
+            "self._tour_highlight_signature=signature",
+        ):
+            self.assertIn(snippet, self.source)
+        self.assertGreaterEqual(self.source.count("self._tour_highlight_signature=None"), 3)
+        self.assertIn("t=4", self.source)
+        sections = tutorial_central.TUTORIAL_SECTIONS
+        self.assertEqual(len(sections["pt"]), len(sections["en"]))
+        self.assertGreaterEqual(len(sections["pt"]), 12)
+        self.assertIn("Novidades da versão 1.3.3: caixas de destaque vermelhas e sem piscar", [s["title"] for s in sections["pt"]])
+        self.assertIn("What's new in version 1.3.3: red, non-blinking highlight boxes", [s["title"] for s in sections["en"]])
+        advanced = tutorial_central.ADVANCED_TUTORIAL_SECTIONS
+        self.assertEqual(len(advanced["pt"]), 15)
+        self.assertEqual(len(advanced["en"]), 15)
+        self.assertIn("caixas de destaque", " ".join(" ".join(s["bullets"]) for s in advanced["pt"]).lower())
+        self.assertIn("highlight boxes", " ".join(" ".join(s["bullets"]) for s in advanced["en"]).lower())
+        for readme in ("README.md", "README.en.md"):
+            content = (ROOT / readme).read_text(encoding="utf-8")
+            self.assertIn("1.3.3", content)
+        self.assertIn("1.3.3", (ROOT / "SECURITY.md").read_text(encoding="utf-8"))
 
     def test_color_picker_was_removed(self):
         self.assertNotIn("colorchooser", self.source)

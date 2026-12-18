@@ -6,7 +6,7 @@
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-0B6B66?style=flat-square&logo=python&logoColor=white)](#desenvolvimento)
 [![Testes](https://github.com/Miguel156/Automate-Installation-Center/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/Miguel156/Automate-Installation-Center/actions/workflows/tests.yml)
 
-**Instale, extraia e organize seus programas no Windows em um só lugar — agora com interface Básica e Avançada, tutorial dedicado da interface Avançada, tour guiado fixo e travado, ícones automáticos dos aplicativos, cofre de senhas AES-256-GCM + Argon2id, busca e filtros, perfis editáveis, histórico, simulação, backups etiquetados, kits e relatórios.**
+**Instale, extraia e organize seus programas no Windows em um só lugar — agora com interface Básica e Avançada, tutorial dedicado da interface Avançada, tour guiado fixo e travado com caixas de destaque vermelhas e sem piscar, ícones automáticos dos aplicativos, cofre de senhas AES-256-GCM + Argon2id, busca e filtros, perfis editáveis, histórico, simulação, backups etiquetados, kits e relatórios.**
 
 **Português (Brasil)** | [English](README.en.md)
 
@@ -24,7 +24,7 @@ O tutorial dedicado explica a interface Avançada em detalhes, e a janela fica f
 
 | | |
 | --- | --- |
-| **Versão** | 1.3.2 |
+| **Versão** | 1.3.3 |
 | **Plataforma** | Windows 10 e 11 (x64) |
 | **Interface** | Python + Tkinter |
 | **Interfaces** | Básica (essencial) e Avançada (completa), com seletor no cabeçalho |
@@ -59,13 +59,30 @@ A **Central de Instalação** reúne instaladores EXE/MSI, arquivos compactados 
 - **Catálogos múltiplos** — “Abrir catálogo…” e “Salvar catálogo como…” permitem separar Trabalho, Pessoal ou qualquer outro conjunto; o catálogo ativo fica salvo.
 - **Verificação de atualizações** — consulta a release mais recente do GitHub, compara com a versão atual e mostra as notas com botão para abrir o download no navegador. Nunca baixa nem instala nada sozinha e avisa se estiver offline.
 - **Acessibilidade e teclado** — foco visível, dicas nos controles principais, `Ctrl+F` para buscar, setas para navegar entre cartões, `Espaço` para marcar/desmarcar e `Enter` para configurar o cartão ativo, além dos atalhos anteriores.
-- **Tutorial completo, tutorial Avançado e tour guiado** — na primeira abertura, uma caixa de boas-vindas apresenta todas as funções e pergunta se você quer o tour guiado pela ferramenta, com 7 passos que destacam os controles. O tutorial completo (11 seções, incluindo as novidades 1.3.2), o tutorial dedicado da interface Avançada (15 seções) e o tour funcionam em Português e Inglês. O tour guiado — aberto pelo tutorial geral ou pelo Avançado — mantém o cartão fixo, travado e no topo, sem poder ser movido nem redimensionado, até você concluir ou clicar em Sair do tutorial.
+- **Tutorial completo, tutorial Avançado e tour guiado** — na primeira abertura, uma caixa de boas-vindas apresenta todas as funções e pergunta se você quer o tour guiado pela ferramenta, com 7 passos que destacam os controles. O tutorial completo (12 seções, incluindo as novidades 1.3.3), o tutorial dedicado da interface Avançada (15 seções) e o tour funcionam em Português e Inglês. O tour guiado — aberto pelo tutorial geral ou pelo Avançado — mantém o cartão fixo, travado e no topo, sem poder ser movido nem redimensionado, até você concluir ou clicar em Sair do tutorial; as caixas de destaque ao redor do alvo são vermelhas e ficam estáveis, sem piscar.
 - **Menu Mais opções por contexto** — grupos Catálogo, Item selecionado (com o nome do programa), Ferramentas (na interface Avançada) e Ajuda; as ações incompatíveis ficam desabilitadas quando não há seleção ou durante a fila, e Remover aparece destacado como ação de perigo.
 - **Menu de contexto nos cartões** — botão direito para configurar, abrir a pasta do item, abrir o local do arquivo de origem, copiar o caminho de origem, criar atalhos, mover para cima/baixo e remover.
 - **Atalhos de teclado, Ajuda e Sobre** — `F1` mostra os atalhos; o diálogo Sobre traz versão, licença, repositório, issues, verificação de atualizações, licenças de terceiros e diagnóstico copiável sem senhas nem caminhos pessoais.
 - **Desfazer remoção e feedback na barra de status** — `Ctrl+Z` ou o botão Desfazer recoloca o item na posição original; cada ação confirma o resultado na barra de status e pode oferecer atalhos como Abrir pasta ou Reexecutar falhas.
 - **Dois temas fixos e interface bilíngue** — temas Claro e Escuro com a mesma identidade visual, em Português e Inglês.
 - **Sem surpresas ao adicionar** — nada é executado apenas ao cadastrar um arquivo. A execução da fila sempre passa pelo pré-voo e pela confirmação.
+
+## Novidades da versão 1.3.3
+
+### Caixas de destaque do tour em vermelho e sem piscar
+
+Durante o tour guiado, as quatro bordas que contornam o controle explicado agora são **vermelhas** — `#D32F2F` no tema claro e `#FF5252` no escuro —, com 4 px de espessura, para destacar mais o alvo para o usuário.
+
+A piscação foi corrigida na raiz: a posição e o levantamento (`lift`) das molduras só são aplicados quando o alvo ou suas coordenadas mudam. Antes, a cada 120 ms o app reaplicava geometria, `deiconify` e `lift` nas quatro janelas de destaque, o que fazia as bordas piscarem sem parar. Agora, durante o mesmo passo, nenhum redraw ou `lift` é repetido; as bordas ficam paradas e estáveis enquanto o tour aguarda a ação do usuário. O cache de posição é renovado quando o passo muda, quando o alvo se move e é limpo ao sair do tour ou reconstruir a interface.
+
+- Vale para todos os passos e para os dois temas, nos tours iniciados pelo **Tutorial da Central** e pelo **Tutorial da interface Avançada**. A trava do cartão e o bloqueio da janela principal da 1.3.2 continuam funcionando.
+- O tutorial completo agora tem **12 seções por idioma** (nova seção “Novidades da versão 1.3.3: caixas de destaque vermelhas e sem piscar”); o tutorial dedicado da interface Avançada continua com **15 seções** e menciona as caixas vermelhas e estáveis.
+- A política de segurança em [`SECURITY.md`](SECURITY.md) (versão 1.2) passa a indicar a **1.3.3** como versão suportada; a 1.3.2 e anteriores deixam de receber correções.
+- Validação: com o passo estabilizado, contadores instrumentados de `deiconify`, `lift` e `geometry` nas quatro molduras registraram **zero chamadas** durante 1,5 s em repouso (antes eram reaplicadas a cada 120 ms); as cores vermelhas foram conferidas nos temas claro e escuro, e a trava do cartão continua revertendo tentativas de movimento.
+
+| Tour guiado — caixas vermelhas (PT) | Tour guiado — caixas vermelhas (EN) |
+| :---: | :---: |
+| ![Tour guiado com caixas de destaque vermelhas](docs/preview-tour.png) | ![Guided tour with red highlight boxes](docs/preview-tour-en.png) |
 
 ## Novidades da versão 1.3.2
 
@@ -77,8 +94,8 @@ A versão 1.3.1 deixou as janelas dos tutoriais (geral e Avançado) fixas e trav
 - A janela principal fica desabilitada (`-disabled`) e não aceita cliques durante o tour, como já ocorria; agora o próprio cartão também fica imóvel.
 - O cartão só é liberado ao **concluir o último passo (Concluir)** ou ao **sair do tutorial** pelo botão **Sair do tutorial**, por `Esc` ou pelo botão de fechar (`X`). Ao sair, os destaques são removidos, a janela principal é reabilitada e o status confirma o término.
 - O app continua reposicionando o cartão automaticamente perto do controle destacado a cada passo — inclusive na interface Avançada, para não cobrir o alvo —, mas o usuário não consegue movimentá-lo; se tentar arrastar, o cartão volta à posição do passo atual em milissegundos.
-- O tutorial completo agora tem **11 seções por idioma** (nova seção “Novidades da versão 1.3.2: tour guiado fixo e travado”) e o tutorial dedicado da interface Avançada continua com **15 seções**, com o texto atualizado sobre a trava do tour.
-- A política de segurança em [`SECURITY.md`](SECURITY.md) (versão 1.1) passa a indicar a **1.3.2** como versão suportada; a 1.3.1 e anteriores deixam de receber correções.
+- Na 1.3.2, o tutorial completo passou a ter **11 seções por idioma** (seção “Novidades da versão 1.3.2: tour guiado fixo e travado”); a 1.3.3 acrescentou a 12ª seção, e o tutorial dedicado da interface Avançada continua com **15 seções**, com o texto atualizado sobre a trava do tour.
+- Na 1.3.2, a política de segurança em [`SECURITY.md`](SECURITY.md) (versão 1.1) passou a indicar a **1.3.2** como versão suportada; a 1.3.3 atualizou a política para a versão 1.2 e a **1.3.3**.
 
 | Tour guiado (PT) | Tour guiado (EN) |
 | :---: | :---: |
@@ -109,7 +126,7 @@ Enquanto a janela do tutorial está aberta, ela é **fixa e travada**: não pode
 | :---: | :---: |
 | ![Tutorial dedicado da interface Avançada em português](docs/preview-tutorial-advanced.png) | ![Tutorial dedicado da interface Avançada em inglês](docs/preview-tutorial-advanced-en.png) |
 
-Na 1.3.1, o tutorial completo recebeu a seção **“Novidades da versão 1.3.1: tutorial Avançado, ícones e cofre”** e passou a ter 10 seções por idioma; a 1.3.2 acrescentou a seção de novidades 1.3.2 (11 seções). As imagens em inglês estão em [preview-tutorial-en.png](docs/preview-tutorial-en.png) e [preview-tour-en.png](docs/preview-tour-en.png).
+Na 1.3.1, o tutorial completo recebeu a seção **“Novidades da versão 1.3.1: tutorial Avançado, ícones e cofre”** e passou a ter 10 seções por idioma; a 1.3.2 acrescentou a seção de novidades 1.3.2 (11 seções) e a 1.3.3 a seção de caixas de destaque vermelhas (12 seções). As imagens em inglês estão em [preview-tutorial-en.png](docs/preview-tutorial-en.png) e [preview-tour-en.png](docs/preview-tour-en.png).
 
 ### Ícones automáticos dos aplicativos
 
@@ -221,14 +238,15 @@ Novos atalhos: `Ctrl+F` busca; `←`, `→`, `↑` e `↓` navegam pelos cartõe
 
 ### Tutorial e tour atualizados
 
-Na versão 1.3.0, o tutorial completo ganhou a seção **“Novidades da versão 1.3.0: interface Básica e Avançada”** e passou a ter 9 seções em cada idioma; na 1.3.1 passou a 10 seções e na 1.3.2 a 11 seções. O tour guiado continua com 7 passos, destacando os novos controles e explicando a interface Avançada e suas ferramentas; desde a 1.3.2 o cartão do tour também fica fixo e travado até concluir ou sair do tutorial. O conteúdo é carregado do módulo [`tutorial_central.py`](tutorial_central.py) e segue o idioma ativo.
+Na versão 1.3.0, o tutorial completo ganhou a seção **“Novidades da versão 1.3.0: interface Básica e Avançada”** e passou a ter 9 seções em cada idioma; na 1.3.1 passou a 10 seções, na 1.3.2 a 11 seções e na 1.3.3 a 12 seções. O tour guiado continua com 7 passos, destacando os novos controles e explicando a interface Avançada e suas ferramentas; desde a 1.3.2 o cartão do tour fica fixo e travado até concluir ou sair do tutorial, e desde a 1.3.3 as caixas de destaque são vermelhas e estáveis, sem piscar. O conteúdo é carregado do módulo [`tutorial_central.py`](tutorial_central.py) e segue o idioma ativo.
 
 | Tutorial da Central | Tour guiado |
 | :---: | :---: |
-| ![Tutorial completo da versão 1.3.2](docs/preview-tutorial.png) | ![Tour guiado destacando o menu Mais opções](docs/preview-tour.png) |
+| ![Tutorial completo da versão 1.3.3](docs/preview-tutorial.png) | ![Tour guiado destacando o menu Mais opções com caixas vermelhas](docs/preview-tour.png) |
 
 ### Atualizações anteriores
 
+- **1.3.2** — tour guiado com cartão fixo e travado nos fluxos geral e Avançado, liberado apenas ao concluir ou sair do tutorial; política de segurança atualizada para 1.3.2.
 - **1.3.1** — tutorial dedicado da interface Avançada, janela de tutorial fixa/travada, ícones automáticos dos aplicativos e cofre de senhas AES-256-GCM + Argon2id; política de segurança em `SECURITY.md`.
 - **1.3.0** — interface Básica/Avançada, busca, filtros, ordenação, lista compacta, configuração em níveis, gerenciador de perfis, cadastro em lote, pré-voo, histórico, reexecução de falhas, simulação, visualizador de logs, backups, kits, catálogos múltiplos, relatórios e verificação de atualizações.
 - **1.2.0** — tutorial completo na primeira abertura, tour guiado em 7 passos e tutorial sempre disponível em Mais opções → Ajuda; imagens em inglês: [tutorial](docs/preview-tutorial-en.png) e [tour](docs/preview-tour-en.png).
@@ -248,8 +266,8 @@ Os pares de texto da interface são verificados para contraste **WCAG AA** (mín
 
 ## Como usar
 
-1. Baixe `CentralInstalacao.exe` na página de [Releases](https://github.com/Miguel156/Automate-Installation-Center/releases/latest) ou o pacote `CentralInstalacao-1.3.2-onefile.zip`.
-2. Execute `CentralInstalacao.exe`. Não é necessário instalar Python, Pillow, 7-Zip, `cryptography` ou `argon2-cffi`. Na primeira abertura, ele mostra o tutorial completo e pergunta se você quer o tour guiado pela ferramenta; o **Tutorial da interface Avançada** fica em **Mais opções → Ajuda**. Durante o tour — iniciado pelo tutorial geral ou pelo Avançado — o cartão fica fixo e travado até você concluir ou clicar em **Sair do tutorial**.
+1. Baixe `CentralInstalacao.exe` na página de [Releases](https://github.com/Miguel156/Automate-Installation-Center/releases/latest) ou o pacote `CentralInstalacao-1.3.3-onefile.zip`.
+2. Execute `CentralInstalacao.exe`. Não é necessário instalar Python, Pillow, 7-Zip, `cryptography` ou `argon2-cffi`. Na primeira abertura, ele mostra o tutorial completo e pergunta se você quer o tour guiado pela ferramenta; o **Tutorial da interface Avançada** fica em **Mais opções → Ajuda**. Durante o tour — iniciado pelo tutorial geral ou pelo Avançado — o cartão fica fixo e travado até você concluir ou clicar em **Sair do tutorial**, e as caixas de destaque ao redor do alvo ficam vermelhas e estáveis.
 3. Escolha a interface **Básica** ou **Avançada** no cabeçalho. Você pode trocar quando quiser; na Avançada aparecem busca com filtros, ordenação, lista compacta, log e o menu Ferramentas.
 4. Clique em **＋ Adicionar** e escolha instaladores (`.exe`, `.msi`) ou arquivos compactados — ou use **Mais opções → Catálogo → Adicionar pasta com instaladores…** para cadastrar uma pasta inteira. Na interface Avançada, os cartões mostram o ícone real do aplicativo quando disponível.
 5. Ajuste cada item: nome, descrição, ação, destino, argumentos, perfil sugerido, e as opções avançadas (senha, executável portátil, atalhos, ícone personalizado e subpasta interna). Ao salvar a primeira senha de compactado, crie a **senha mestra** do cofre (mínimo 8 caracteres, sem recuperação); nas próximas sessões o cofre pede desbloqueio.
@@ -292,7 +310,7 @@ pip install -r requirements-build.txt
 python compilar.py --mode onefile
 ```
 
-O executável fica em `dist\onefile\CentralInstalacao.exe` e o pacote `CentralInstalacao-1.3.2-onefile.zip` é criado na raiz do projeto. O build também gera `dist\onefile\Licencas`, o aviso `THIRD_PARTY_NOTICES.txt` e o `build_manifest.json` (que inclui as versões de `cryptography` e `argon2-cffi`). Para uma versão de diagnóstico com console, use `python compilar.py --mode onedir --console`.
+O executável fica em `dist\onefile\CentralInstalacao.exe` e o pacote `CentralInstalacao-1.3.3-onefile.zip` é criado na raiz do projeto. O build também gera `dist\onefile\Licencas`, o aviso `THIRD_PARTY_NOTICES.txt` e o `build_manifest.json` (que inclui as versões de `cryptography` e `argon2-cffi`). Para uma versão de diagnóstico com console, use `python compilar.py --mode onedir --console`.
 
 A versão exibida no título da janela, no selo do cabeçalho e no manifesto do build vem de `VERSION`, em [`central_instalacao_visual.py`](central_instalacao_visual.py). O pacote gerado aceita `CentralInstalacao.exe --self-test` para validar perfis, motor 7-Zip, extração com senha, extração de ícone real e o cofre AES-256-GCM + Argon2id (`vault_aes_argon2` e `icon_extraction`).
 
@@ -307,7 +325,7 @@ A versão exibida no título da janela, no selo do cabeçalho e no manifesto do 
 | [`icones_aplicativos.py`](icones_aplicativos.py) | Extração de ícones reais de EXE/MSI via Windows API, prioridade de origem e cache PNG atômico |
 | [`textos_130.py`](textos_130.py) | Textos PT-BR/EN da versão 1.3.0: interface, configuração, perfis, pré-voo, histórico, backups, kits, catálogos e relatórios |
 | [`servicos_130.py`](servicos_130.py) | Serviços de pré-voo, simulação, backups, relatório (HTML/Markdown/JSON), hashes e consulta à release mais recente |
-| [`tutorial_central.py`](tutorial_central.py) | Conteúdo do tutorial completo (11 seções), do tutorial Avançado (15 seções) e do tour guiado em Português (Brasil) e Inglês |
+| [`tutorial_central.py`](tutorial_central.py) | Conteúdo do tutorial completo (12 seções), do tutorial Avançado (15 seções) e do tour guiado em Português (Brasil) e Inglês |
 | [`interface_central.py`](interface_central.py) | Paletas fixas, contraste, fontes e componentes desenhados em Canvas |
 | [`perfis_instalacao.py`](perfis_instalacao.py) | Biblioteca e backend de reconhecimento de instaladores; o editor visual fica na janela principal |
 | [`runtime_recursos.py`](runtime_recursos.py) | Motor 7-Zip embutido, subprocessos, licenças e autoteste |

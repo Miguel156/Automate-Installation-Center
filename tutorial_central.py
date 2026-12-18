@@ -344,6 +344,28 @@ TUTORIAL_SECTIONS["en"].append({
     ],
 })
 
+# Conteúdo acrescentado à versão 1.3.3 no tutorial completo.
+TUTORIAL_SECTIONS["pt"].append({
+    "title": "Novidades da versão 1.3.3: caixas de destaque vermelhas e sem piscar",
+    "intro": "As caixas de destaque que contornam o controle explicado durante o tour guiado agora são vermelhas e permanecem estáveis, sem piscar.",
+    "bullets": [
+        "As quatro bordas que formam a caixa de destaque ao redor do alvo do tour agora são vermelhas — #D32F2F no tema claro e #FF5252 no escuro —, com 4 px de espessura, para chamar mais a atenção do usuário.",
+        "A piscação foi corrigida: a posição e o levantamento das caixas só são aplicados quando o alvo ou suas coordenadas mudam. Durante o mesmo passo, nenhum redraw ou lift é repetido a cada 120 ms, então as bordas ficam paradas e estáveis enquanto o tour aguarda sua ação.",
+        "A correção vale para todos os passos e para os dois temas, tanto no tour iniciado pelo Tutorial da Central quanto no iniciado pelo Tutorial da interface Avançada. A trava do cartão e o bloqueio da janela principal continuam funcionando como na 1.3.2.",
+        "O tutorial completo agora tem 12 seções por idioma; o tutorial dedicado da interface Avançada continua com 15 seções e também menciona as caixas de destaque vermelhas e estáveis.",
+    ],
+})
+TUTORIAL_SECTIONS["en"].append({
+    "title": "What's new in version 1.3.3: red, non-blinking highlight boxes",
+    "intro": "The highlight boxes around the control explained during the guided tour are now red and remain stable, without blinking.",
+    "bullets": [
+        "The four borders forming the highlight box around the tour target are now red — #D32F2F in the light theme and #FF5252 in the dark theme — with 4 px thickness, to draw more attention from the user.",
+        "The blinking is fixed: the highlight position and stacking are only applied when the target or its coordinates change. During the same step, no redraw or lift is repeated every 120 ms, so the borders stay still and stable while the tour waits for your action.",
+        "The fix applies to every step and both themes, in tours started from the Installation Center tutorial and from the Advanced interface tutorial. The card lock and main-window blocking still work as in 1.3.2.",
+        "The complete tutorial now has 12 sections per language; the dedicated Advanced interface tutorial still has 15 sections and also mentions the red, stable highlight boxes.",
+    ],
+})
+
 ADVANCED_TUTORIAL_SECTIONS = {
     "pt": [
         {
@@ -508,7 +530,7 @@ ADVANCED_TUTORIAL_SECTIONS = {
                 "Os atalhos são ignorados quando o foco está em campos de texto ou diálogos. Controles principais têm foco visível e tooltips.",
                 "No cabeçalho, os seletores alternam idioma PT/EN, tema Claro/Escuro e interface Básica/Avançada; as preferências são salvas em idioma.json, tema.json e interface.json.",
                 "Mais opções → Ajuda tem Atalhos de teclado (F1), Tutorial da Central (guia completo), Tutorial da interface Avançada (este guia dedicado) e Sobre a Central e licenças.",
-                "Durante a leitura do tutorial, a janela fica fixa, não pode ser redimensionada, permanece acima da janela principal e bloqueia a interação com o app até você fechar (Esc, X ou botões). O tour guiado também trava o cartão: ele não pode ser arrastado nem redimensionado, os destaques e o cartão ficam sempre no topo e a janela principal só é liberada ao concluir ou clicar em Sair do tutorial.",
+                "Durante a leitura do tutorial, a janela fica fixa, não pode ser redimensionada, permanece acima da janela principal e bloqueia a interação com o app até você fechar (Esc, X ou botões). O tour guiado também trava o cartão: ele não pode ser arrastado nem redimensionado, os destaques e o cartão ficam sempre no topo e a janela principal só é liberada ao concluir ou clicar em Sair do tutorial. As caixas de destaque ao redor do alvo são vermelhas e só são redesenhadas quando o alvo muda, evitando piscações.",
             ],
         },
     ],
@@ -675,7 +697,7 @@ ADVANCED_TUTORIAL_SECTIONS = {
                 "Shortcuts are ignored when focus is in text fields or dialogs. Main controls have visible focus and tooltips.",
                 "In the header, selectors switch language PT/EN, theme Light/Dark and interface Basic/Advanced; preferences are saved in idioma.json, tema.json and interface.json.",
                 "More options → Help has Keyboard shortcuts (F1), Installation Center tutorial (full guide), Advanced interface tutorial (this dedicated guide) and About Installation Center and licenses.",
-                "While reading the tutorial, the window is fixed, cannot be resized, stays above the main window and blocks interaction with the app until you close it (Esc, X or buttons). The guided tour also locks its card: it cannot be dragged or resized, highlights and card stay on top, and the main window is only released when you finish or click Exit tutorial.",
+                "While reading the tutorial, the window is fixed, cannot be resized, stays above the main window and blocks interaction with the app until you close it (Esc, X or buttons). The guided tour also locks its card: it cannot be dragged or resized, highlights and card stay on top, and the main window is only released when you finish or click Exit tutorial. The highlight boxes around the target are red and are only redrawn when the target changes, preventing blinking.",
             ],
         },
     ],

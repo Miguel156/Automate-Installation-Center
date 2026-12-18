@@ -2,7 +2,7 @@
 
 **Projeto:** Central de Instalação  
 **Repositório:** https://github.com/Miguel156/Automate-Installation-Center  
-**Versão da política:** 1.1
+**Versão da política:** 1.2
 **Idiomas:** Português (Brasil) e Inglês
 
 Esta política define como vulnerabilidades de segurança devem ser relatadas, o que está no escopo de pesquisa, como o projeto trata os relatos e quais são as práticas de segurança e as limitações conhecidas. Ela se aplica ao código, aos builds oficiais e aos ativos publicados neste repositório.
@@ -15,10 +15,10 @@ Esta política define como vulnerabilidades de segurança devem ser relatadas, o
 
 | Versão | Suporte a correções de segurança |
 | --- | --- |
-| **1.3.2** (ou versão estável mais recente) | Sim |
-| **< 1.3.2** | Não — atualize para a versão mais recente |
+| **1.3.3** (ou versão estável mais recente) | Sim |
+| **< 1.3.3** | Não — atualize para a versão mais recente |
 
-Correções de segurança são publicadas na versão estável mais recente. A versão 1.3.1 e anteriores não recebem mais correções. Sempre que possível, a correção também é documentada em uma GitHub Security Advisory (GHSA).
+Correções de segurança são publicadas na versão estável mais recente. A versão 1.3.2 e anteriores não recebem mais correções. Sempre que possível, a correção também é documentada em uma GitHub Security Advisory (GHSA).
 
 ### 2. Como relatar uma vulnerabilidade
 
@@ -65,7 +65,7 @@ Não são considerados vulnerabilidades deste projeto, salvo quando explorados p
 - engenharia social, spam, negação de serviço volumétrica ou esgotamento de recursos que dependa apenas de arquivos enormes ou loops locais;
 - ausência de uma prática recomendada sem impacto de segurança demonstrável;
 - caminhos locais ou nomes de arquivos em logs/relatórios, que são documentados e ficam sob controle do usuário;
-- versões anteriores à 1.3.2.
+- versões anteriores à 1.3.3.
 
 ### 5. Processo de resposta e divulgação coordenada
 
@@ -114,10 +114,10 @@ Esta política pode ser atualizada para refletir novos recursos, mudanças de pr
 
 | Version | Security fixes |
 | --- | --- |
-| **1.3.2** (or the latest stable release) | Yes |
-| **< 1.3.2** | No — upgrade to the latest version |
+| **1.3.3** (or the latest stable release) | Yes |
+| **< 1.3.3** | No — upgrade to the latest version |
 
-Security fixes are published in the latest stable release. Version 1.3.1 and earlier are no longer supported. When applicable, the fix is also documented in a GitHub Security Advisory (GHSA).
+Security fixes are published in the latest stable release. Version 1.3.2 and earlier are no longer supported. When applicable, the fix is also documented in a GitHub Security Advisory (GHSA).
 
 ### 2. Reporting a vulnerability
 
@@ -164,7 +164,7 @@ Not considered vulnerabilities in this project unless reachable through a specif
 - social engineering, spam, volumetric denial of service, or resource exhaustion relying only on huge files or local loops;
 - missing best practice without demonstrable security impact;
 - local paths or file names in logs/reports, which are documented and under user control;
-- versions older than 1.3.2.
+- versions older than 1.3.3.
 
 ### 5. Response process and coordinated disclosure
 
