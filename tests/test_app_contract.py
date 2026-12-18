@@ -32,13 +32,13 @@ class AppContractTest(unittest.TestCase):
         }
 
     def test_version_is_correct(self):
-        self.assertEqual(constant_assignment(self.source, "VERSION"), "1.3.1")
+        self.assertEqual(constant_assignment(self.source, "VERSION"), "1.3.2")
         self.assertNotIn("0.9.0", self.source)
 
     def test_build_uses_the_same_version(self):
         import compilar
 
-        self.assertEqual(compilar.app_version(), "1.3.1")
+        self.assertEqual(compilar.app_version(), "1.3.2")
 
     def test_version_110_features_are_present(self):
         self.assertEqual(constant_assignment(self.source, "MAX_AUTO_BACKUPS"), 20)
@@ -280,7 +280,7 @@ class AppContractTest(unittest.TestCase):
             "Política de Segurança / Security Policy",
             "security/advisories/new",
             "Report a vulnerability",
-            "1.3.1",
+            "1.3.2",
             "AES-256-GCM",
             "Argon2id",
             "cofre_senhas.json",
@@ -292,6 +292,45 @@ class AppContractTest(unittest.TestCase):
             self.assertIn(snippet, policy)
         for readme in ("README.md", "README.en.md"):
             self.assertIn("SECURITY.md", (ROOT / readme).read_text(encoding="utf-8"))
+
+    def test_version_132_tour_window_is_fixed_and_locked(self):
+        import tutorial_central
+
+        for snippet in (
+            "VERSION = '1.3.2'",
+            "def _geometry_bounds",
+            "def _force_locked_window_position",
+            "def _lock_tour_card(self,focus=False):",
+            "def _on_tour_configure(self,event=None):",
+            "def _apply_tour_lock(self):",
+            "self._tour_geometry=f'{cw}x{ch}+{int(x)}+{int(y)}'",
+            "w.bind('<Configure>',self._on_tour_configure,add='+')",
+            "self._force_locked_window_position(w,target)",
+            "self._tour_lock_after=self.after(15,self._apply_tour_lock)",
+            "self._tour_track_job=self.after(120,self._track_tour_position)",
+            "self._lock_tour_card()",
+        ):
+            self.assertIn(snippet, self.source)
+        self.assertIn("for attr in ('_tour_track_job','_tour_lock_after'):", self.source)
+        self.assertIn("self._release_main_lock()", self.source)
+        # A trava cobre os dois caminhos: o tutorial geral e o tutorial Avançado usam o mesmo tour,
+        # e o card só é liberado em _end_guided_tour (Concluir, Sair do tutorial, Esc ou X).
+        sections = tutorial_central.TUTORIAL_SECTIONS
+        self.assertEqual(len(sections["pt"]), len(sections["en"]))
+        self.assertGreaterEqual(len(sections["pt"]), 11)
+        self.assertIn("Novidades da versão 1.3.2: tour guiado fixo e travado", [s["title"] for s in sections["pt"]])
+        self.assertIn("What's new in version 1.3.2: fixed and locked guided tour", [s["title"] for s in sections["en"]])
+        advanced = tutorial_central.ADVANCED_TUTORIAL_SECTIONS
+        self.assertEqual(len(advanced["pt"]), 15)
+        self.assertEqual(len(advanced["en"]), 15)
+        pt_adv = " ".join(" ".join(s["bullets"]) for s in advanced["pt"]).lower()
+        en_adv = " ".join(" ".join(s["bullets"]) for s in advanced["en"]).lower()
+        self.assertIn("tour guiado também trava o cartão", pt_adv)
+        self.assertIn("guided tour also locks its card", en_adv)
+        for readme in ("README.md", "README.en.md"):
+            content = (ROOT / readme).read_text(encoding="utf-8")
+            self.assertIn("1.3.2", content)
+            self.assertIn("SECURITY.md", content)
 
     def test_color_picker_was_removed(self):
         self.assertNotIn("colorchooser", self.source)

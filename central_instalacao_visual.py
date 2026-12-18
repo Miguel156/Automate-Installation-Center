@@ -16,7 +16,7 @@ try:
 except ImportError:
     Image = ImageTk = ImageOps = None
 
-VERSION = '1.3.1'
+VERSION = '1.3.2'
 OLD_ROOT=Path(os.environ.get('LOCALAPPDATA',str(Path.home())))/'CentralInstalacao'
 ROOT=OLD_ROOT.with_name('CentralInstalacaoVisual')
 ROOT.mkdir(parents=True,exist_ok=True)
@@ -761,6 +761,8 @@ class App(tk.Tk):
         self._tour_steps_list=[]
         self._tour_index=0
         self._tour_track_job=None
+        self._tour_geometry=None
+        self._tour_lock_after=None
         self._tutorial_welcome_checked=False
         self._log_lines=[]
         self._last_removed=None
@@ -980,6 +982,13 @@ class App(tk.Tk):
             except tk.TclError:pass
         self._tutorial_lock_job=None
         self._tutorial_geometry=None
+        for attr in ('_tour_track_job','_tour_lock_after'):
+            job=getattr(self,attr,None)
+            if job:
+                try:self.after_cancel(job)
+                except tk.TclError:pass
+            setattr(self,attr,None)
+        self._tour_geometry=None
         self._release_main_lock()
         for w in self.winfo_children():
             w.destroy()
@@ -1564,24 +1573,28 @@ class App(tk.Tk):
         self._main_lock_attributes={}
         self._tutorial_lock_active=False
 
+    def _geometry_bounds(self,geometry):
+        match=re.match(r'^(\d+)x(\d+)\+(\d+)\+(\d+)$',str(geometry or ''))
+        return tuple(int(match.group(i)) for i in (3,4,1,2)) if match else None
+
+    def _force_locked_window_position(self,window,geometry):
+        bounds=self._geometry_bounds(geometry)
+        if bounds is None or window is None or sys.platform!='win32':return
+        try:
+            user32=ctypes.WinDLL('user32',use_last_error=True)
+            user32.GetParent.argtypes=[ctypes.c_void_p];user32.GetParent.restype=ctypes.c_void_p
+            user32.SetWindowPos.argtypes=[ctypes.c_void_p,ctypes.c_void_p,ctypes.c_int,ctypes.c_int,ctypes.c_int,ctypes.c_int,ctypes.c_uint]
+            user32.SetWindowPos.restype=ctypes.c_int
+            hwnd=user32.GetParent(window.winfo_id()) or window.winfo_id()
+            x,y,width,height=bounds
+            # Mantém o tamanho calculado pelo Tk (cliente); força só a posição e o topo.
+            user32.SetWindowPos(hwnd,ctypes.c_void_p(-1),x,y,0,0,0x0001|0x0010|0x0040)
+        except (OSError,AttributeError,tk.TclError):
+            pass
+
     def _start_tutorial_lock(self,window,geometry):
         self._tutorial_geometry=geometry
         self._lock_main_window()
-        match=re.match(r'^(\d+)x(\d+)\+(\d+)\+(\d+)$',str(geometry or ''))
-        bounds=tuple(int(match.group(i)) for i in (3,4,1,2)) if match else None
-        def force_bounds():
-            if bounds is None or sys.platform!='win32':return
-            try:
-                user32=ctypes.WinDLL('user32',use_last_error=True)
-                user32.GetParent.argtypes=[ctypes.c_void_p];user32.GetParent.restype=ctypes.c_void_p
-                user32.SetWindowPos.argtypes=[ctypes.c_void_p,ctypes.c_void_p,ctypes.c_int,ctypes.c_int,ctypes.c_int,ctypes.c_int,ctypes.c_uint]
-                user32.SetWindowPos.restype=ctypes.c_int
-                hwnd=user32.GetParent(window.winfo_id()) or window.winfo_id()
-                x,y,width,height=bounds
-                # Mantém o tamanho calculado pelo Tk (cliente); força só a posição e o topo.
-                user32.SetWindowPos(hwnd,ctypes.c_void_p(-1),x,y,0,0,0x0001|0x0010|0x0040)
-            except (OSError,AttributeError,tk.TclError):
-                pass
         def enforce():
             self._tutorial_lock_job=None
             w=getattr(self,'_tutorial_window',None)
@@ -1595,7 +1608,7 @@ class App(tk.Tk):
                 w.attributes('-topmost',True)
                 w.lift()
                 w.focus_force()
-                force_bounds()
+                self._force_locked_window_position(window,self._tutorial_geometry)
             except tk.TclError as exc:
                 self._tutorial_lock_error=str(exc)
             self._tutorial_lock_job=self.after(220,enforce)
@@ -2568,6 +2581,8 @@ class App(tk.Tk):
         steps=tour_steps()
         if not steps:return
         self._lock_main_window()
+        self._tour_geometry=None
+        self._tour_lock_after=None
         self._tour_steps_list=steps;self._tour_index=0
         fonts=self.fonts;tokens=THEME
         w=tk.Toplevel(self);w.withdraw();w.title(tr('tour_window_title'));w.configure(bg=BG);w.resizable(False,False);w.transient(self);self._style_dialog(w)
@@ -2576,6 +2591,7 @@ class App(tk.Tk):
         w.bind('<Escape>',lambda e:self._end_guided_tour(cancelled=True))
         w.bind('<Left>',lambda e:self._tour_go(-1))
         w.bind('<Right>',lambda e:self._tour_go(1))
+        w.bind('<Configure>',self._on_tour_configure,add='+')
         wrap=tk.Frame(w,bg=BG);wrap.pack(fill='both',expand=True,padx=22,pady=(18,16))
         self._tour_step_label=tk.Label(wrap,text='',bg=BG,fg=BLUE,font=ui.font_tuple(fonts,'ui',9,'bold'),anchor='w')
         self._tour_step_label.pack(fill='x',anchor='w')
@@ -2594,8 +2610,9 @@ class App(tk.Tk):
         self._tour_prev_btn.pack(side='right',padx=(0,8))
         self._tour_highlights=[self._make_tour_highlight() for _ in range(4)]
         self._show_tour_step(0,activate=False)
-        self._tour_track_job=self.after(160,self._track_tour_position)
+        self._tour_track_job=self.after(120,self._track_tour_position)
         w.attributes('-topmost',True);w.deiconify();w.lift();w.grab_set();w.focus_force()
+        self._lock_tour_card()
         self.after(80,self._reapply_tour_card)
         self.after(260,self._reapply_tour_card)
 
@@ -2647,7 +2664,8 @@ class App(tk.Tk):
         else:
             x=sx+sw-cw-14;y=sy+sh-ch-14
             x=max(sx+8,min(x,sx+sw-cw-8));y=max(sy+8,min(y,sy+sh-ch-8))
-        w.geometry(f'{cw}x{ch}+{int(x)}+{int(y)}')
+        self._tour_geometry=f'{cw}x{ch}+{int(x)}+{int(y)}'
+        w.geometry(self._tour_geometry)
 
     def _track_tour_position(self):
         self._tour_track_job=None
@@ -2657,13 +2675,47 @@ class App(tk.Tk):
         if steps:
             step=steps[min(max(self._tour_index,0),len(steps)-1)]
             self._position_tour_highlight(self._tour_target_widget(step.get('target')))
-        self._tour_track_job=self.after(160,self._track_tour_position)
+        self._lock_tour_card()
+        self._tour_track_job=self.after(120,self._track_tour_position)
 
     def _reapply_tour_card(self):
         w=getattr(self,'_tour_window',None);steps=getattr(self,'_tour_steps_list',[]) or []
         if w is None or not w.winfo_exists() or not steps:return
         step=steps[min(max(self._tour_index,0),len(steps)-1)]
         self._place_tour_card(self._tour_target_widget(step.get('target')))
+        self._lock_tour_card()
+
+    def _lock_tour_card(self,focus=False):
+        """Reaplica posição, topo e bloqueio do cartão do tour; impede que ele seja arrastado."""
+        w=getattr(self,'_tour_window',None);target=getattr(self,'_tour_geometry',None)
+        if w is None or not target:return
+        try:
+            if not w.winfo_exists():return
+            if w.geometry()!=target:w.geometry(target)
+            w.attributes('-topmost',True)
+            try:w.lift()
+            except tk.TclError:pass
+            self._force_locked_window_position(w,target)
+            try:w.grab_set()
+            except tk.TclError:pass
+            if focus:
+                try:w.focus_force()
+                except tk.TclError:pass
+        except tk.TclError:pass
+
+    def _on_tour_configure(self,event=None):
+        """Se o usuário tentar arrastar/redimensionar o tour, reaplica o quadro travado."""
+        w=getattr(self,'_tour_window',None);target=getattr(self,'_tour_geometry',None)
+        if w is None or target is None or event is None or event.widget is not w:return
+        try:
+            if not w.winfo_exists() or w.geometry()==target:return
+        except tk.TclError:return
+        if getattr(self,'_tour_lock_after',None):return
+        self._tour_lock_after=self.after(15,self._apply_tour_lock)
+
+    def _apply_tour_lock(self):
+        self._tour_lock_after=None
+        self._lock_tour_card()
 
     def _show_tour_step(self,index,activate=True):
         w=getattr(self,'_tour_window',None);steps=getattr(self,'_tour_steps_list',[]) or []
@@ -2704,22 +2756,23 @@ class App(tk.Tk):
 
     def _end_guided_tour(self,cancelled=False):
         w=getattr(self,'_tour_window',None)
-        if w is None:
-            self._clear_tour_highlights();return
         self._tour_window=None
-        job=getattr(self,'_tour_track_job',None)
-        if job:
-            try:self.after_cancel(job)
-            except tk.TclError:pass
-        self._tour_track_job=None
+        for attr in ('_tour_track_job','_tour_lock_after'):
+            job=getattr(self,attr,None)
+            if job:
+                try:self.after_cancel(job)
+                except tk.TclError:pass
+            setattr(self,attr,None)
+        self._tour_geometry=None
         self._clear_tour_highlights()
         self._release_main_lock()
-        try:
-            if w.winfo_exists():
-                try:w.grab_release()
-                except tk.TclError:pass
-                w.destroy()
-        except tk.TclError:pass
+        if w is not None:
+            try:
+                if w.winfo_exists():
+                    try:w.grab_release()
+                    except tk.TclError:pass
+                    w.destroy()
+            except tk.TclError:pass
         self._tour_steps_list=[];self._tour_index=0
         self._set_status(tr('tour_closed') if cancelled else tr('tour_finished'))
 

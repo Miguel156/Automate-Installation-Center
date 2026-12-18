@@ -6,7 +6,7 @@
 [![Python 3.10+](https://img.shields.io/badge/Python-3.10%2B-0B6B66?style=flat-square&logo=python&logoColor=white)](#development)
 [![Tests](https://github.com/Miguel156/Automate-Installation-Center/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/Miguel156/Automate-Installation-Center/actions/workflows/tests.yml)
 
-**Install, extract and organize your programs on Windows in one place — now with Basic and Advanced interfaces, a dedicated Advanced interface tutorial, automatic application icons, an AES-256-GCM + Argon2id password vault, search and filters, editable profiles, history, simulation, labeled backups, kits and reports.**
+**Install, extract and organize your programs on Windows in one place — now with Basic and Advanced interfaces, a dedicated Advanced interface tutorial, a fixed and locked guided tour, automatic application icons, an AES-256-GCM + Argon2id password vault, search and filters, editable profiles, history, simulation, labeled backups, kits and reports.**
 
 [Português (Brasil)](README.md) | **English**
 
@@ -24,7 +24,7 @@ The dedicated tutorial explains the Advanced interface in detail, and its window
 
 | | |
 | --- | --- |
-| **Version** | 1.3.1 |
+| **Version** | 1.3.2 |
 | **Platform** | Windows 10 and 11 (x64) |
 | **Interface** | Python + Tkinter |
 | **Modes** | Basic (essentials) and Advanced (full), with a header selector |
@@ -59,13 +59,32 @@ The dedicated tutorial explains the Advanced interface in detail, and its window
 - **Multiple catalogs** — “Open catalog…” and “Save catalog as…” separate Work, Personal or any other set; the active catalog is remembered.
 - **Update checking** — queries the latest GitHub release, compares it with the current version and shows release notes with a button to open the download page in your browser. It never downloads or installs automatically and reports offline failures gracefully.
 - **Keyboard and accessibility** — visible focus, tooltips on main controls, `Ctrl+F` to search, arrow keys to move through cards, `Space` to select/unselect and `Enter` to configure the active card, in addition to the earlier shortcuts.
-- **Complete tutorial, Advanced tutorial and guided tour** — on first launch a welcome box presents every feature and asks whether you want the 7-step guided tour that highlights controls. The complete tutorial (10 sections, including 1.3.1 news), the dedicated Advanced interface tutorial (15 sections) and the tour work in Portuguese and English.
+- **Complete tutorial, Advanced tutorial and guided tour** — on first launch a welcome box presents every feature and asks whether you want the 7-step guided tour that highlights controls. The complete tutorial (11 sections, including 1.3.2 news), the dedicated Advanced interface tutorial (15 sections) and the tour work in Portuguese and English. The guided tour — started from either the complete or the Advanced tutorial — keeps its card fixed, locked and on top, and it cannot be moved or resized until you finish or click Exit tutorial.
 - **Context-aware More options** — Catalog, Selected item (with the program name), Tools (Advanced interface) and Help groups; incompatible actions are disabled with no selection or while the queue runs, and Remove is highlighted as a danger action.
 - **Card context menu** — right-click to configure, open item folder, show source file location, copy source path, create shortcuts, move up/down and remove.
 - **Shortcuts, Help and About** — `F1` shows shortcuts; About includes version, license, repository, issues, update checking, third-party licenses and a copyable diagnostic without passwords or personal paths.
 - **Undo removal and status feedback** — `Ctrl+Z` or Undo restores the last removed item to its original position; each action reports its result in the status bar and may offer quick actions such as Open folder or Retry failures.
 - **Two fixed themes and bilingual UI** — Light and Dark with the same visual identity, in Portuguese and English.
 - **No surprises when adding** — nothing runs just by registering a file. Running the queue always goes through preflight and your confirmation.
+
+## What's new in version 1.3.2
+
+### Fixed and locked guided tour in both flows
+
+Version 1.3.1 made the tutorial windows (general and Advanced) fixed and locked, but the **guided tour** card could still be dragged by its title bar. Version 1.3.2 fixes this for both paths that start the tour — the **Installation Center tutorial** (general) and the **Advanced interface tutorial** — which use the same 7-step tour.
+
+- The **Guided tutorial** card cannot be dragged or resized. The target position for the current step is stored and continuously reapplied (every 120 ms), using `SetWindowPos` on Windows to resist dragging and reacting immediately (15 ms) to any move/resize event. The window stays on top (`-topmost`), with focus and `grab_set`.
+- The main window is disabled (`-disabled`) and does not accept clicks during the tour, as before; now the card itself is also immovable.
+- The card is released only when **finishing the last step (Finish)** or **exiting the tutorial** through **Exit tutorial**, `Esc` or the close button (`X`). On exit, highlights are removed, the main window is re-enabled and the status confirms.
+- The app still repositions the card automatically near the highlighted control on each step — including in the Advanced interface, so it does not cover the target — but the user cannot move it; if you try to drag it, the card returns to the current step position within milliseconds.
+- The complete tutorial now has **11 sections per language** (new section “What's new in version 1.3.2: fixed and locked guided tour”) and the dedicated Advanced interface tutorial still has **15 sections**, with updated text about the tour lock.
+- The security policy in [`SECURITY.md`](SECURITY.md) (version 1.1) now lists **1.3.2** as the supported version; 1.3.1 and earlier no longer receive fixes.
+
+| Guided tour (PT) | Guided tour (EN) |
+| :---: | :---: |
+| ![Guided tour with fixed and locked card](docs/preview-tour.png) | ![Guided tour with fixed and locked card in English](docs/preview-tour-en.png) |
+
+Validation covers both flows: attempts to move and resize the card through Tk and `SetWindowPos`, main-window blocking, finishing with **Finish** and exiting with **Exit tutorial**.
 
 ## What's new in version 1.3.1
 
@@ -90,7 +109,7 @@ While the tutorial window is open, it is **fixed and locked**: it cannot be resi
 | :---: | :---: |
 | ![Dedicated Advanced interface tutorial in Portuguese](docs/preview-tutorial-advanced.png) | ![Dedicated Advanced interface tutorial in English](docs/preview-tutorial-advanced-en.png) |
 
-The complete tutorial was also updated with the section **“What's new in version 1.3.1: Advanced tutorial, icons and vault”**: it now has 10 sections per language, and the English images are in [preview-tutorial-en.png](docs/preview-tutorial-en.png) and [preview-tour-en.png](docs/preview-tour-en.png).
+In 1.3.1, the complete tutorial received the section **“What's new in version 1.3.1: Advanced tutorial, icons and vault”** and reached 10 sections per language; 1.3.2 added the 1.3.2 news section (11 sections). The English images are in [preview-tutorial-en.png](docs/preview-tutorial-en.png) and [preview-tour-en.png](docs/preview-tour-en.png).
 
 ### Automatic application icons
 
@@ -202,14 +221,15 @@ New shortcuts: `Ctrl+F` searches; `←`, `→`, `↑` and `↓` move through vis
 
 ### Updated tutorial and tour
 
-In version 1.3.0, the complete tutorial gained the section **“What's new in version 1.3.0: Basic and Advanced interface”** and had 9 sections in each language; in 1.3.1 it received the 1.3.1 news section and now totals 10 sections. The guided tour still has 7 steps, highlighting the new controls and explaining the Advanced interface and its tools, and it now blocks the main window while active. Content is loaded from [`tutorial_central.py`](tutorial_central.py) and follows the active language.
+In version 1.3.0, the complete tutorial gained the section **“What's new in version 1.3.0: Basic and Advanced interface”** and had 9 sections in each language; in 1.3.1 it reached 10 sections and in 1.3.2 it reached 11 sections. The guided tour still has 7 steps, highlighting the new controls and explaining the Advanced interface and its tools; since 1.3.2 the tour card is also fixed and locked until you finish or exit the tutorial. Content is loaded from [`tutorial_central.py`](tutorial_central.py) and follows the active language.
 
 | Installation Center tutorial | Guided tour |
 | :---: | :---: |
-| ![Complete 1.3.1 tutorial](docs/preview-tutorial-en.png) | ![Guided tour highlighting More options](docs/preview-tour-en.png) |
+| ![Complete 1.3.2 tutorial](docs/preview-tutorial-en.png) | ![Guided tour highlighting More options](docs/preview-tour-en.png) |
 
 ### Earlier updates
 
+- **1.3.1** — dedicated Advanced interface tutorial, fixed/locked tutorial windows, automatic application icons and the AES-256-GCM + Argon2id password vault; security policy in `SECURITY.md`.
 - **1.3.0** — Basic/Advanced interface, search, filters, sorting, compact list, tiered configuration, profile manager, batch registration, preflight, history, retry failures, simulation, log viewer, backups, kits, multiple catalogs, reports and update checking.
 - **1.2.0** — complete tutorial on first launch, 7-step guided tour and tutorial always available in More options → Help; Portuguese images: [tutorial](docs/preview-tutorial.png) and [tour](docs/preview-tour.png).
 - **1.1.0** — context-aware More options, card context menu, keyboard shortcuts, rotating automatic backups, restore, undo removal, redesigned Help and About.
@@ -228,8 +248,8 @@ Text pairs are checked for **WCAG AA** contrast (minimum 4.5:1) in [`tests/test_
 
 ## Usage
 
-1. Download `CentralInstalacao.exe` from the [Releases](https://github.com/Miguel156/Automate-Installation-Center/releases/latest) page or the `CentralInstalacao-1.3.1-onefile.zip` bundle.
-2. Run `CentralInstalacao.exe`. Python, Pillow, 7-Zip, `cryptography` and `argon2-cffi` are not required on the machine. On first launch it shows the complete tutorial and asks whether you want the guided tour; the **Advanced interface tutorial** is under **More options → Help**.
+1. Download `CentralInstalacao.exe` from the [Releases](https://github.com/Miguel156/Automate-Installation-Center/releases/latest) page or the `CentralInstalacao-1.3.2-onefile.zip` bundle.
+2. Run `CentralInstalacao.exe`. Python, Pillow, 7-Zip, `cryptography` and `argon2-cffi` are not required on the machine. On first launch it shows the complete tutorial and asks whether you want the guided tour; the **Advanced interface tutorial** is under **More options → Help**. During the tour — started from either the complete or the Advanced tutorial — the card stays fixed and locked until you finish or click **Exit tutorial**.
 3. Choose the **Basic** or **Advanced** interface in the header. You can switch whenever you want; Advanced reveals search filters, sorting, compact list, the log panel and the Tools menu.
 4. Click **＋ Add** and pick installers (`.exe`, `.msi`) or archives — or use **More options → Catalog → Add folder with installers…** to register a whole folder. In the Advanced interface, cards show the real application icon when available.
 5. Adjust each item: name, description, action, destination, arguments, suggested profile and advanced options (password, portable executable, shortcuts, custom icon and inner folder). When saving the first archive password, create the vault **master password** (at least 8 characters, no recovery); in later sessions the vault asks to unlock.
@@ -272,7 +292,7 @@ pip install -r requirements-build.txt
 python compilar.py --mode onefile
 ```
 
-The executable is written to `dist\onefile\CentralInstalacao.exe` and the bundle `CentralInstalacao-1.3.1-onefile.zip` is created at the project root. The build also produces `dist\onefile\Licencas`, `THIRD_PARTY_NOTICES.txt` and `build_manifest.json` (which includes the `cryptography` and `argon2-cffi` versions). For a diagnostic console build, run `python compilar.py --mode onedir --console`.
+The executable is written to `dist\onefile\CentralInstalacao.exe` and the bundle `CentralInstalacao-1.3.2-onefile.zip` is created at the project root. The build also produces `dist\onefile\Licencas`, `THIRD_PARTY_NOTICES.txt` and `build_manifest.json` (which includes the `cryptography` and `argon2-cffi` versions). For a diagnostic console build, run `python compilar.py --mode onedir --console`.
 
 The version shown in the window title, header badge and build manifest comes from `VERSION` in [`central_instalacao_visual.py`](central_instalacao_visual.py). The generated package accepts `CentralInstalacao.exe --self-test` to validate profiles, the 7-Zip engine, password-protected extraction, real icon extraction and the AES-256-GCM + Argon2id vault (`vault_aes_argon2` and `icon_extraction`).
 
@@ -280,14 +300,14 @@ The version shown in the window title, header badge and build manifest comes fro
 
 | Path | Responsibility |
 | --- | --- |
-| [`central_instalacao_visual.py`](central_instalacao_visual.py) | Main window, catalog, queue, installation, translation, dual interface, tutorial/lock, vault and dialogs |
+| [`central_instalacao_visual.py`](central_instalacao_visual.py) | Main window, catalog, queue, installation, translation, dual interface, tutorial/lock, locked guided tour, vault and dialogs |
 | [`SECURITY.md`](SECURITY.md) | Security policy: supported versions, scope, private vulnerability reporting, coordinated disclosure and security model |
 | [`textos_131.py`](textos_131.py) | New 1.3.1 PT-BR/EN texts: Advanced tutorial, password vault, unlock and warnings |
 | [`cripto_senhas.py`](cripto_senhas.py) | Password vault: Argon2id, AES-256-GCM, `enc:v1:` tokens, catalog/backup normalization and migration |
 | [`icones_aplicativos.py`](icones_aplicativos.py) | Real EXE/MSI icon extraction via Windows API, source priority and atomic PNG cache |
 | [`textos_130.py`](textos_130.py) | PT-BR/EN texts for 1.3.0: interface, configuration, profiles, preflight, history, backups, kits, catalogs and reports |
 | [`servicos_130.py`](servicos_130.py) | Preflight, simulation, backups, report (HTML/Markdown/JSON), hashes and latest-release query services |
-| [`tutorial_central.py`](tutorial_central.py) | Complete tutorial (10 sections), Advanced tutorial (15 sections) and guided tour content in Portuguese (Brazil) and English |
+| [`tutorial_central.py`](tutorial_central.py) | Complete tutorial (11 sections), Advanced tutorial (15 sections) and guided tour content in Portuguese (Brazil) and English |
 | [`interface_central.py`](interface_central.py) | Fixed palettes, contrast, fonts and Canvas-drawn components |
 | [`perfis_instalacao.py`](perfis_instalacao.py) | Installer recognition library/backend; the visual editor lives in the main window |
 | [`runtime_recursos.py`](runtime_recursos.py) | Embedded 7-Zip engine, subprocesses, licenses and self-test |

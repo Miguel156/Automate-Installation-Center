@@ -322,6 +322,28 @@ TUTORIAL_SECTIONS["en"].append({
     ],
 })
 
+# Conteúdo acrescentado à versão 1.3.2 no tutorial completo.
+TUTORIAL_SECTIONS["pt"].append({
+    "title": "Novidades da versão 1.3.2: tour guiado fixo e travado",
+    "intro": "O tour guiado, aberto tanto pelo tutorial completo quanto pelo tutorial da interface Avançada, agora mantém o cartão fixo e travado até você concluir ou sair do tutorial.",
+    "bullets": [
+        "O cartão do Tutorial guiado não pode ser arrastado nem redimensionado: posição, tamanho, foco no topo e bloqueio da janela principal são reaplicados continuamente, e qualquer tentativa de mover é revertida em milissegundos. O app reposiciona o cartão automaticamente a cada passo para não cobrir o controle explicado, mas o usuário não consegue movimentá-lo.",
+        "A trava vale para os dois caminhos: o tour iniciado pelo Tutorial da Central e o tour iniciado pelo Tutorial da interface Avançada. Em ambos, a janela principal fica desabilitada e só é liberada ao concluir o último passo ou ao clicar em Sair do tutorial (também com Esc ou pelo X).",
+        "Na interface Avançada, o cartão do tour continua destacando os novos controles e o menu Ferramentas; os destaques e o cartão permanecem sempre no topo enquanto a janela principal está bloqueada.",
+        "O tutorial completo agora tem 11 seções por idioma; o tutorial dedicado da interface Avançada continua com 15 seções. Nenhuma configuração é alterada para ativar a trava: ela é aplicada automaticamente ao iniciar o tour.",
+    ],
+})
+TUTORIAL_SECTIONS["en"].append({
+    "title": "What's new in version 1.3.2: fixed and locked guided tour",
+    "intro": "The guided tour opened from either the complete tutorial or the Advanced interface tutorial now keeps its card fixed and locked until you finish or exit the tutorial.",
+    "bullets": [
+        "The Guided tutorial card cannot be dragged or resized: position, size, topmost focus and main-window blocking are continuously reapplied, and any attempt to move it is reverted within milliseconds. The app automatically repositions the card at each step so it does not cover the highlighted control, but the user cannot move it.",
+        "The lock applies to both paths: the tour started from the Installation Center tutorial and the tour started from the Advanced interface tutorial. In both, the main window is disabled and is released only when finishing the last step or clicking Exit tutorial (also with Esc or the close button).",
+        "In the Advanced interface, the tour card keeps highlighting the new controls and the Tools menu; highlights and card remain on top while the main window is blocked.",
+        "The complete tutorial now has 11 sections per language; the dedicated Advanced interface tutorial still has 15 sections. No setting is needed to enable the lock: it is applied automatically when the tour starts.",
+    ],
+})
+
 ADVANCED_TUTORIAL_SECTIONS = {
     "pt": [
         {
@@ -486,7 +508,7 @@ ADVANCED_TUTORIAL_SECTIONS = {
                 "Os atalhos são ignorados quando o foco está em campos de texto ou diálogos. Controles principais têm foco visível e tooltips.",
                 "No cabeçalho, os seletores alternam idioma PT/EN, tema Claro/Escuro e interface Básica/Avançada; as preferências são salvas em idioma.json, tema.json e interface.json.",
                 "Mais opções → Ajuda tem Atalhos de teclado (F1), Tutorial da Central (guia completo), Tutorial da interface Avançada (este guia dedicado) e Sobre a Central e licenças.",
-                "Durante a leitura do tutorial, a janela fica fixa, não pode ser redimensionada, permanece acima da janela principal e bloqueia a interação com o app até você fechar (Esc, X ou botões). O tour guiado usa cartão e destaques sempre no topo.",
+                "Durante a leitura do tutorial, a janela fica fixa, não pode ser redimensionada, permanece acima da janela principal e bloqueia a interação com o app até você fechar (Esc, X ou botões). O tour guiado também trava o cartão: ele não pode ser arrastado nem redimensionado, os destaques e o cartão ficam sempre no topo e a janela principal só é liberada ao concluir ou clicar em Sair do tutorial.",
             ],
         },
     ],
@@ -653,7 +675,7 @@ ADVANCED_TUTORIAL_SECTIONS = {
                 "Shortcuts are ignored when focus is in text fields or dialogs. Main controls have visible focus and tooltips.",
                 "In the header, selectors switch language PT/EN, theme Light/Dark and interface Basic/Advanced; preferences are saved in idioma.json, tema.json and interface.json.",
                 "More options → Help has Keyboard shortcuts (F1), Installation Center tutorial (full guide), Advanced interface tutorial (this dedicated guide) and About Installation Center and licenses.",
-                "While reading the tutorial, the window is fixed, cannot be resized, stays above the main window and blocks interaction with the app until you close it (Esc, X or buttons). The guided tour uses a card and highlights always on top.",
+                "While reading the tutorial, the window is fixed, cannot be resized, stays above the main window and blocks interaction with the app until you close it (Esc, X or buttons). The guided tour also locks its card: it cannot be dragged or resized, highlights and card stay on top, and the main window is only released when you finish or click Exit tutorial.",
             ],
         },
     ],
